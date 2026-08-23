@@ -91,7 +91,9 @@ console.log(
 console.log(
 	`seed ${MAP_SEED}${MAP_SEED === WORLD_SEED ? '' : ` (rerolled from ${WORLD_SEED})`} · ` +
 		`${GRID_SIZE}x${GRID_SIZE} = ${GRID_SIZE * GRID_SIZE} tiles · coarse ${Math.ceil(GRID_SIZE / COARSE)}^2 · ` +
-		(found.length ? `${found.length} start(s), closest at ${found[0].hamletX}, ${found[0].hamletY}` : `NO STARTS — ${startsError}`)
+		(found.length
+			? `${found.length} start(s), closest at ${found[0].hamletX}, ${found[0].hamletY}`
+			: `NO STARTS — ${startsError}`)
 );
 console.log(
 	`census (1 tile in ${CENSUS_STRIDE * CENSUS_STRIDE}, ${samples} samples): ` +

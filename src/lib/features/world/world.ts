@@ -1,6 +1,17 @@
 // Client-safe: shared constants, wire types, and the position math. No db imports.
 
-// 6912×6912 — a continent, not a county. 47,775,744 tiles, ~138 km across.
+// 1728×1728 — a quarter of the continent's width, on purpose, for the build phase. 2,985,984 tiles,
+// ~35 km across, 9 openings.
+//
+// **The continent is still the target; this is a working size.** The focus is the single-city loop
+// (see CLAUDE.md's "Where the focus is") and world area buys nothing there while costing real time
+// on every restart: the coarse hydrology grid is built eagerly at import, server *and* browser, and
+// the start search runs on every seed. Measured, 6912 → 1728: import 1,276 ms → 153 ms, start
+// search 26.4 s → 1.8 s. That is the whole reason for the number, and flipping it back is this one
+// line — the generator is scale-invariant now (see worldgen.ts's CONTINENT), so the world grows
+// back into the same continent rather than into a retuning pass.
+//
+// The derivation of 6912 stands, and is why it is the number to return to:
 //
 // Measured against Lands of Lords' own reported numbers rather than guessed (its tile-detail pages
 // prove one coordinate is one tile): continent Terra Borealis is 18,834 km² split across 113
@@ -11,9 +22,9 @@
 //
 // A tile is 20 m (400 m²), so a domain that size is ~59,620 of our tiles — a circle of radius 138
 // (MATURE_REACH_RADIUS below), sized to that, not the other way round. 113 of those over 14% of the
-// world puts the world at ~48M tiles, which is this. 6912 rather than a round 6900 because it is
-// 432 × 16: an exact multiple of worldgen.ts's COARSE, so the coarse hydrology grid has no ragged
-// final row to special-case.
+// world puts the world at ~48M tiles. 6912 rather than a round 6900 because it is 432 × 16: an
+// exact multiple of worldgen.ts's COARSE, so the coarse hydrology grid has no ragged final row to
+// special-case. 1728 is 6912 / 4 and keeps that property (288 × 6).
 //
 // **Held back until the generator could carry it.** This was 1448 while the world was built
 // eagerly, tile by tile, into typed arrays at import — at 48M tiles that is minutes of CPU and
@@ -23,7 +34,7 @@
 // buildings*, not the tile — ours caps at a population of 1,000, so a finer tile would spread the
 // same hundred buildings over more ground and read worse. That gap closes with VISION's deferred
 // commoner-aggregate tier, not with a map change.
-export const GRID_SIZE = 6912;
+export const GRID_SIZE = 1728;
 
 // START used to live here. It is derived from the terrain now — see `findStarts` in worldgen.ts —
 // because a written-down coordinate cannot notice that the ground under it has become a lake.

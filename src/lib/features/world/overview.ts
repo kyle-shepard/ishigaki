@@ -60,8 +60,7 @@ function build(w: WorldPayload): OffscreenCanvas | HTMLCanvasElement {
 	canvas.width = OVERVIEW_SIZE;
 	canvas.height = OVERVIEW_SIZE;
 	const octx = canvas.getContext('2d') as
-		| CanvasRenderingContext2D
-		| OffscreenCanvasRenderingContext2D;
+		CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 	octx.putImageData(new ImageData(data, OVERVIEW_SIZE, OVERVIEW_SIZE), 0, 0);
 	return canvas;
 }

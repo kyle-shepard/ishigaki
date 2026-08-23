@@ -22,7 +22,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { GRID_SIZE, MATURE_REACH_RADIUS, route, START_REACH_RADIUS, withinReach } from './world.ts';
-import { starts, terrainCensus, terrainCharAt, terrainWindow } from './worldgen.ts';
+import { starts, terrainCensus, terrainCharAt, terrainWindow, TUNED_AT } from './worldgen.ts';
 import { contentVersion } from './worldgen.hash.ts';
 
 const CHARS = new Set(['.', 'f', 'w', 'h', 'm', 's', 'c', 'i']);
@@ -38,10 +38,23 @@ const START = starts()[0];
 // picking "wherever the water happens to be densest" makes every measurement a comparison against a
 // different piece of ground, which is exactly how an earlier version of this work convinced itself a
 // change had helped when it had only moved the sample.
+//
+// **The spread is a fraction of the world; the window is not.** The margins and the step were 600,
+// 900 and 1500 absolute tiles, which lays twelve windows across a 6912 world and *none at all*
+// across a 1728 one — `600 < round(1728 * 0.82) - 900` is false, so `WINDOWS` came out empty and
+// four geometry tests below passed judgement on no ground whatsoever. They reported "no mountain in
+// any sampled window", which reads as a broken generator and was a broken sample. The spread scales
+// so the same twelve windows exist at any size; `WINDOW` stays 300 absolute tiles because what it
+// measures — a cluster, a channel, a straight run — is a length a body walks, not a fraction of a
+// continent.
 const WINDOW = 300;
+const INSET = Math.round(GRID_SIZE * 0.087);
+const STEP = Math.round(GRID_SIZE * 0.217);
+const FAR_MARGIN = Math.round(GRID_SIZE * 0.13);
 const ORIGINS: [number, number][] = [];
-for (let y = 600; y < GRID_SIZE - 900; y += 1500)
-	for (let x = 600; x < Math.round(GRID_SIZE * 0.82) - 900; x += 1500) ORIGINS.push([x, y]);
+for (let y = INSET; y < GRID_SIZE - FAR_MARGIN; y += STEP)
+	for (let x = INSET; x < Math.round(GRID_SIZE * 0.82) - FAR_MARGIN; x += STEP)
+		ORIGINS.push([x, y]);
 const WINDOWS = ORIGINS.map(([x, y]) => terrainWindow(x, y, WINDOW));
 
 test('the sampled map speaks only the seed alphabet', () => {
@@ -67,7 +80,10 @@ test('the world is somewhere to live, not an ocean or a mountain range', () => {
 	// *bland* as easily as by being an ocean. Not hypothetical: this generator's own move to
 	// continental noise wavelengths took mountain from 8.5% to 6.1% and deposits from 12% to 0.02%,
 	// and every upper bound stayed green through both.
-	assert.ok(share('m') > 0.05, `mountain is only ${(share('m') * 100).toFixed(1)}% — the map is flat`);
+	assert.ok(
+		share('m') > 0.05,
+		`mountain is only ${(share('m') * 100).toFixed(1)}% — the map is flat`
+	);
 	assert.ok(share('h') > 0.02, `hills are only ${(share('h') * 100).toFixed(1)}% — no gradient`);
 	assert.ok(
 		share('s') > 0.005,
@@ -264,7 +280,16 @@ test('the world offers somewhere to live, and more than one somewhere', () => {
 	assert.ok(found.length > 0, 'the start search found nowhere to open a realm at all');
 	// A continent's worth of ground should hold dozens of openings, not one. A single start is the
 	// signature of a world whose terrain has stopped mixing at local scale — see the forest test.
-	assert.ok(found.length >= 20, `only ${found.length} opening(s) on a ${GRID_SIZE}² world`);
+	//
+	// Openings scale with *area*, so the count does too rather than sitting at the continent's 20
+	// and failing every smaller build-phase world on arithmetic. The floor stops the scaling from
+	// weakening the check into nothing at small sizes; the real defence against a degenerate world
+	// is the geometry tests above, which measure arrangement rather than counting.
+	const expected = Math.max(5, Math.round(20 * (GRID_SIZE / TUNED_AT) ** 2));
+	assert.ok(
+		found.length >= expected,
+		`only ${found.length} opening(s) on a ${GRID_SIZE}² world, expected ${expected}`
+	);
 });
 
 test('a realm opens on grass, with two clear tiles on every side', () => {
@@ -338,7 +363,8 @@ test('starts are ordered closest to the map centre first', () => {
 	// Not a total sort — the packer accepts greedily from a distance-sorted candidate list, so a
 	// later start can be nearer than an earlier one only by having been rejected first. What must
 	// hold is that the *first* is the nearest, because that is the one every caller treats as home.
-	for (const s of found) assert.ok(d(found[0]) <= d(s) + 1e-9, 'the first start is not the nearest');
+	for (const s of found)
+		assert.ok(d(found[0]) <= d(s) + 1e-9, 'the first start is not the nearest');
 });
 
 test('a river is a detour, not a wall — the route bends around it', () => {

@@ -9,7 +9,12 @@
 // for a script that runs by hand. Deflate comes from node:zlib; the rest is four chunks and a CRC.
 import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { COARSE, starts, terrainCharDirect, terrainWindow } from '../src/lib/features/world/worldgen.ts';
+import {
+	COARSE,
+	starts,
+	terrainCharDirect,
+	terrainWindow
+} from '../src/lib/features/world/worldgen.ts';
 import { GRID_SIZE } from '../src/lib/features/world/world.ts';
 
 // The palette seed.ts gives terrain_type.color — the same colours MapCanvas fills a tile with, so
@@ -98,9 +103,7 @@ for (let py = 0; py < size; py++) {
 				}
 				tally.set(c, (tally.get(c) ?? 0) + 1);
 			}
-		const best = wet
-			? 'w'
-			: [...tally.entries()].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
+		const best = wet ? 'w' : [...tally.entries()].reduce((a, b) => (b[1] > a[1] ? b : a))[0];
 		put(world, size, px, py, COLOR[best]);
 	}
 }
@@ -115,7 +118,9 @@ for (const s of found) {
 	}
 }
 writeFileSync('.atlas/world.png', png(size, size, world));
-console.log(`.atlas/world.png — ${size}x${size}, whole continent at ${STRIDE}:1, ${Date.now() - t} ms`);
+console.log(
+	`.atlas/world.png — ${size}x${size}, whole continent at ${STRIDE}:1, ${Date.now() - t} ms`
+);
 
 // ---- One domain, 1:1 ---------------------------------------------------------------------------
 // Centred on the opening closest to the map's centre, at one pixel per tile, so a river is a river
@@ -143,7 +148,8 @@ for (const s of found) {
 		for (let dx = -2; dx <= 2; dx++) {
 			const x = s.hamletX - ox + dx;
 			const y = s.hamletY - oy + dy;
-			if (x >= 0 && y >= 0 && x < DETAIL && y < DETAIL) put(detail, DETAIL, x, y, [0x1a, 0x14, 0x10]);
+			if (x >= 0 && y >= 0 && x < DETAIL && y < DETAIL)
+				put(detail, DETAIL, x, y, [0x1a, 0x14, 0x10]);
 		}
 }
 writeFileSync('.atlas/domain.png', png(DETAIL, DETAIL, detail));

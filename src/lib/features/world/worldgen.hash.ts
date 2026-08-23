@@ -73,4 +73,3 @@ export function terrainDataHash(gridSize: number): string {
 	hash.update(chunk);
 	return hash.digest('hex').slice(0, 16);
 }
-

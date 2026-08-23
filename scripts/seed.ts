@@ -31,10 +31,7 @@ import {
 	terrainCharAt,
 	WORLD_SEED
 } from '../src/lib/features/world/worldgen.ts';
-import {
-	contentVersion,
-	terrainDataHash
-} from '../src/lib/features/world/worldgen.hash.ts';
+import { contentVersion, terrainDataHash } from '../src/lib/features/world/worldgen.hash.ts';
 
 if (!process.env.DATABASE_URL) throw new Error('DATABASE_URL is not set');
 const client = postgres(process.env.DATABASE_URL);

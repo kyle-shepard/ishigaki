@@ -269,8 +269,10 @@ API, SvelteKit render-and-order, and the travel primitive.
 9. **The map at world scale** ([#22](https://github.com/kyle-shepard/ishigaki/issues/22),
    [#21](https://github.com/kyle-shepard/ishigaki/issues/21),
    [#24](https://github.com/kyle-shepard/ishigaki/issues/24)) — scattered starts on shared ground,
-   a 6912² continent generated as a pure function and stored nowhere, the parchment wide zoom, and
-   a name on every place. This is where the egress emergency was solved for good; see CLAUDE.md.
+   a continent generated as a pure function and stored nowhere, the parchment wide zoom, and a name
+   on every place. This is where the egress emergency was solved for good; see CLAUDE.md. The world
+   is scaled down to 1728² while the focus is the single city — a working size, not a smaller
+   ambition; the generator is scale-invariant and 6912² is one constant away.
 
 The economy spine stands up: extract → eat → grow → house → more hands → **make something out of
 something**. What it still does not have is anything **needed but food**, anything that **wears
@@ -328,7 +330,8 @@ multiplayer-shaped, scale-shaped, or both.
   [#22](https://github.com/kyle-shepard/ishigaki/issues/22)). Starts are scattered across shared
   ground, and buildings and settlements are public facts about the map.
 - ~~**The scale ladder**~~ — **the rendering half is done, the content half is what's parked.**
-  The world is 6912² (47.8M tiles) generated as a pure function, the zoom runs from a single tile
+  The world is generated as a pure function at whatever size the build phase asks for (1728² now,
+  6912² the target), the zoom runs from a single tile
   to the whole continent, and pulling back fades the ground to parchment so that what survives is
   the marks on it. What does _not_ exist is anything to mark: the far view draws one pin and one
   name per realm and stops there.

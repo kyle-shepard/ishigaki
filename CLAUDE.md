@@ -98,10 +98,16 @@ Still worth your attention:
 **Ceilings, current.** `route()` searches a window around the journey rather than allocating
 `gridSize²` buffers, and the overview bitmap is a fixed 1024² regardless of world size, so neither
 scales with world area any more. What is left is CPU, not egress: the coarse hydrology grid is built
-eagerly at import (1.1 s for 6912², server _and_ browser), and building the overview bitmap samples
-the generator 1,048,576 times. Both are paid once per process per world version, and both scale with
-world area — so a world much larger than this one needs the terrain artifact chunked, which is where
+eagerly at import (server _and_ browser), and building the overview bitmap samples the generator
+1,048,576 times. Both are paid once per process per world version, and both scale with world area —
+so a world much larger than this one needs the terrain artifact chunked, which is where
 [#21](https://github.com/kyle-shepard/ishigaki/issues/21)'s architecture C would come back.
+
+**And that CPU is why the world is 1728² for now, not 6912².** Measured, 6912 → 1728: generator
+import 1,276 ms → 153 ms, `findStarts` 26.4 s → 1.8 s, openings 79 → 9. World area buys nothing
+while the focus is the single-city loop, and it is paid on every restart and every seed. The
+generator is scale-invariant now — the continental wavelengths are fractions of `GRID_SIZE` rather
+than absolute tiles — so growing back to 6912 is one constant, not a retuning pass.
 
 ## Decisions already made
 
@@ -110,9 +116,10 @@ Don't reopen these casually — each is load-bearing and most have code shaped a
 - **Tech stack** — TypeScript, SvelteKit (Svelte 5 runes), Postgres on Neon via Drizzle, hosted on
   Vercel. No real-time transport: the client polls `GET /api/world` on a heartbeat that pauses on
   `document.hidden`.
-- **World model** — a dense tile grid, 6912 × 6912 (47.8M tiles, ~20 m a tile), generated as a pure
-  function of the seed and stored nowhere. Settlements sit on seeded `start_position` rows with
-  wilderness between them.
+- **World model** — a dense tile grid, ~20 m a tile, generated as a pure function of the seed and
+  stored nowhere. Settlements sit on seeded `start_position` rows with wilderness between them.
+  Size is deliberately _not_ load-bearing: the generator is scale-invariant, `GRID_SIZE` is 1728²
+  for the build phase and 6912² is the continent it grows back into.
 - **Time model** — no ticks. Everything is **integrated on read** from a stored timestamp, which is
   why a week away equals a hundred visits and why the economy can run slowly without a scheduler.
 - **Persistence & concurrency** — Postgres, with the settlement row locked for the duration of a

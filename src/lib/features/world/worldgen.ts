@@ -120,10 +120,8 @@ function field(seed: number, spacing: number): (x: number, y: number) => number 
 		const y0 = Math.floor(gy);
 		const fx = smoothstep(gx - x0);
 		const fy = smoothstep(gy - y0);
-		const top =
-			hashNoise(seed, x0, y0) * (1 - fx) + hashNoise(seed, x0 + 1, y0) * fx;
-		const bottom =
-			hashNoise(seed, x0, y0 + 1) * (1 - fx) + hashNoise(seed, x0 + 1, y0 + 1) * fx;
+		const top = hashNoise(seed, x0, y0) * (1 - fx) + hashNoise(seed, x0 + 1, y0) * fx;
+		const bottom = hashNoise(seed, x0, y0 + 1) * (1 - fx) + hashNoise(seed, x0 + 1, y0 + 1) * fx;
 		return top * (1 - fy) + bottom * fy;
 	};
 }
@@ -348,12 +346,41 @@ function flowAccumulation(downhill: Int32Array, order: Int32Array): Float64Array
 // it is why the octave counts went up with the spacings rather than instead of them — starting at
 // 2048 with the old four octaves would have fixed the shape of the continent and left no detail at
 // the scale a player actually stands on.
-const heightField = fbm(WORLD_SEED, 9, 2048);
-const ridgeField = ridged(WORLD_SEED + 10, 8, 1400);
+//
+// **And "a fraction of the continent" is now written as one, not as a tile count.** These were 2048,
+// 1400 and 700 absolute tiles, tuned against a 6912 world where they are 0.30, 0.20 and 0.10 of it.
+// Shrinking the world to 1728 left them absolute, so the coarsest octave became *wider than the map*
+// — the whole continent fell inside one lobe and came out a flat sheet with the ranges gone
+// (mountain 0.92%) and no coastline shape at all. The same failure as above, arrived at from the
+// other direction, and again only visible by rendering it.
+//
+// Expressed as fractions, the world is scale-invariant: the same continent, the same coast, the same
+// ranges, at whatever size the build phase wants. That retires the retuning pass `hashNoise`'s
+// comment claims to have escaped — it escaped it for *thresholds*, which are dimensionless, and not
+// for these, which are lengths.
+//
+// `TUNED_AT` is the world these fractions were read off, and the only thing the number still means:
+// every ratio below is `<the old absolute tile count> / 6912`. Named because it is the answer to
+// "why 6912?" at each of the sites that divides by it, here and in the tests.
+export const TUNED_AT = 6912;
+const CONTINENT = GRID_SIZE * 0.296;
+const RIDGE_SPAN = GRID_SIZE * 0.203;
+
+// The octave count falls out rather than being a second number to keep in step: each octave halves
+// the spacing, and the stack should bottom out at roughly `FINEST` tiles however wide the world is.
+// Scaling the base without this would drive the finest octave below a tile and turn elevation into
+// per-tile dice; holding the count fixed instead would leave a small world detailed only down to
+// its own fraction. 8 tiles is what the 6912 tuning bottomed out at (2048 over nine octaves), and
+// it is a length a player can see across, so it stays a length.
+const FINEST = 8;
+const octavesFor = (base: number) => Math.max(1, Math.round(Math.log2(base / FINEST)) + 1);
+
+const heightField = fbm(WORLD_SEED, octavesFor(CONTINENT), CONTINENT);
+const ridgeField = ridged(WORLD_SEED + 10, octavesFor(RIDGE_SPAN), RIDGE_SPAN);
 // The warp displaces the elevation sample, so it has to work at the scale of the thing it is
-// bending: a 24-tile warp against a 2048-tile range does nothing you can see.
-const warpX = field(WORLD_SEED + 20, 700);
-const warpY = field(WORLD_SEED + 21, 700);
+// bending: a 24-tile warp against a continent-wide range does nothing you can see.
+const warpX = field(WORLD_SEED + 20, GRID_SIZE * 0.101);
+const warpY = field(WORLD_SEED + 21, GRID_SIZE * 0.101);
 // Deposits read as *fields* rather than as per-tile confetti — one octave at four tiles was
 // literally uncorrelated noise at the scale of a tile, which is the "per-tile dice" failure the
 // forest test exists to catch, applied to minerals where nothing was checking.
@@ -369,6 +396,13 @@ const warpY = field(WORLD_SEED + 21, 700);
 //
 // The old generator had the opposite failure: one octave at 11 tiles, pure local scatter, no regions
 // at all. A landscape has both, so this says both. `REGION_WEIGHT` is the dial between them.
+//
+// ponytail: these two stay in absolute tiles while elevation went fractional, and that is a choice,
+// not an oversight — a copse is a copse and an ore body is an ore body at any world size, and the
+// start rule needs wood and stone inside a *six-tile* circle, which is a length. What it costs is
+// that they are relatively coarser on a smaller map: 6912 → 1728 moved forest from 24.9% to 32.1%
+// of the ground and meadow the other way. Both read fine and every geometry test passes, so it is
+// left alone. Scale them the way `CONTINENT` is scaled the day a size makes the woods a wall.
 const REGION_WEIGHT = 0.62;
 const mix =
 	(regional: (x: number, y: number) => number, local: (x: number, y: number) => number) =>
@@ -386,8 +420,9 @@ const moistureNoise = mix(fbm(WORLD_SEED + 23, 5, 900), field(WORLD_SEED + 28, 9
 // gradients, and drainage laid on axis-aligned gradients comes out as a comb of parallel rivers. When
 // the elevation base went from 40 tiles to 2048 this stayed at 16, which against a 2048-tile feature
 // is no displacement at all — the warp was still in the code and had stopped doing anything. 300 is
-// the same fraction of the new base that 16 was of the old.
-const WARP_STRENGTH = 300;
+// the same fraction of the new base that 16 was of the old, and it is written as that fraction now
+// so shrinking the world cannot silently repeat the bug a third time.
+const WARP_STRENGTH = CONTINENT * 0.146;
 
 // The sea sits against the east edge — arbitrary, but it's the edge VISION's own example map names
 // ("the sea is east"). SEA_BAND is how wide the coastal falloff reaches inland; LAND_FLOOR is a
@@ -535,7 +570,19 @@ const nodeY = (cx: number, cy: number) =>
 // It *does* move with COARSE, and quadratically: halving COARSE quarters a cell's area, so the same
 // physical catchment counts four times as many cells. Keep the product RIVER_T x COARSE^2 fixed and
 // the rivers stay the same rivers.
-const RIVER_T = 2702;
+//
+// **And it moves with the world too, now that the continent scales with it.** That independence held
+// only while the elevation wavelengths were absolute tiles, which made a drainage basin a fixed
+// physical size. They are fractions of the world now (see CONTINENT), so a basin shrinks with the
+// map — quadratically, being an area — and a threshold left at 2702 asks a quarter-size world for
+// sixteen times the catchment it can produce. Rendered, that is a continent with no rivers at all.
+//
+// What this scaling does *not* hold constant is how much of the map is river, and it should not: a
+// channel is one tile wide at every size and a tile is a fixed 20 m, so quartering the world's width
+// quarters the total channel length while cutting the area sixteenfold. Measured, inland water goes
+// 0.67% at 6912 to 2.13% at 1728 — a smaller continent with a tighter drainage network, which is
+// what a smaller continent actually has. Every water-geometry test still passes on it.
+const RIVER_T = Math.round(2702 * (GRID_SIZE / TUNED_AT) ** 2);
 
 /**
  * Chaotic, per-cell-independent noise added to the coarse elevation for the hydrology *only* —
@@ -597,8 +644,10 @@ function buildCoarse(): Coarse {
 	const sea = new Uint8Array(n);
 	{
 		const low = (i: number) =>
-			elevationAt(nodeX(i % COARSE_SIZE, (i / COARSE_SIZE) | 0), nodeY(i % COARSE_SIZE, (i / COARSE_SIZE) | 0)) <
-			WATER_T;
+			elevationAt(
+				nodeX(i % COARSE_SIZE, (i / COARSE_SIZE) | 0),
+				nodeY(i % COARSE_SIZE, (i / COARSE_SIZE) | 0)
+			) < WATER_T;
 		const stack = outlets.filter(low);
 		for (const i of stack) sea[i] = 1;
 		while (stack.length) {
