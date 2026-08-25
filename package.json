@@ -9,8 +9,8 @@
 	"scripts": {
 		"dev": "vite dev",
 		"build": "vite build",
-		"vercel-build": "drizzle-kit migrate && node scripts/seed.ts && vite build",
 		"preview": "vite preview",
+		"start": "node build",
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
@@ -27,7 +27,7 @@
 		"egress": "node --env-file=.env scripts/egress.ts"
 	},
 	"devDependencies": {
-		"@sveltejs/adapter-vercel": "^6.3.4",
+		"@sveltejs/adapter-node": "^5.5.7",
 		"@sveltejs/kit": "^2.63.0",
 		"@sveltejs/vite-plugin-svelte": "^7.1.2",
 		"@types/node": "^24",

@@ -1,4 +1,4 @@
-import adapter from '@sveltejs/adapter-vercel';
+import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
@@ -11,19 +11,20 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 
-			// Pinned to Vercel rather than adapter-auto: auto resolves the adapter by installing
-			// it mid-build, so the deployed build isn't the one reproducible locally.
+			// There is no deploy. The game runs on the machine it is played on, against a local
+			// PostgreSQL service — see CLAUDE.md. adapter-node is what `npm run build` produces:
+			// a plain `node build` server, no platform between the code and the database.
 			//
-			// No `runtime` or `regions` on purpose — the Node serverless default is what
-			// postgres.js needs (edge has no TCP sockets), and Vercel's default region `iad1`
-			// already colocates with the Neon database in us-east-1. Set them if that changes.
+			// This was adapter-vercel while the game was hosted. Nothing about the app needed
+			// Vercel; the adapter was the only line that did, which is why unhosting it is one
+			// import. Pinned rather than adapter-auto for the same reason it always was: auto
+			// resolves the adapter mid-build, so the build isn't reproducible.
 			adapter: adapter(),
 
-			// A deployed client keeps running the JS it loaded, against an API that has moved.
-			// SvelteKit already polls its own version manifest and flips `updated` when the
-			// build changes — the page just has to say so (see +page.svelte). The default
-			// version name is the build timestamp, which changes on every deploy, so there is
-			// nothing to configure but the interval.
+			// ponytail: kept, though a single-player local game can no longer have a client
+			// running against an API that has moved out from under it — you restart the server
+			// yourself. It costs one poll of a static manifest and it is the honest behaviour
+			// if this is ever served to anyone again. Delete it if the poll ever annoys you.
 			version: { pollInterval: 30_000 },
 
 			typescript: {

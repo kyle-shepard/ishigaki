@@ -59,13 +59,18 @@ human checkpoint. Claude does the volume; the human owns the decisions. Artifact
 Close the loop: never ship code you haven't watched run. Build → run → look → fix until
 the real output proves it works, then report what was actually observed.
 
-## Watch this: database egress
+## History: the egress emergency, and why the read path looks like it does
 
-**The binding resource on this project is Neon's network transfer**, not compute or storage. In
-July 2026 a read-heavy epic put **8.44 GB through a 5 GB allowance** and the project was suspended
-mid-work, while compute sat at 23 of 100 CU-hours. Every `/api/world` read was pulling 28,583 rows
-— the 16,384-tile grid plus its 12,199-row join to resources — ~1.3 MB per request to deliver ~6 KB
-to the browser, ~156 MB/hour per idle open tab.
+**This is no longer a live constraint — the game runs on a local PostgreSQL service and there is
+no metered network between the app and its database.** It is kept because it explains the shape of
+the read path, and because the shape is worth keeping on its own merits: everything below made the
+game faster, not merely cheaper.
+
+**What happened.** The binding resource used to be Neon's network transfer, not compute or
+storage. In July 2026 a read-heavy epic put **8.44 GB through a 5 GB allowance** and the project
+was suspended mid-work, while compute sat at 23 of 100 CU-hours. Every `/api/world` read was
+pulling 28,583 rows — the 16,384-tile grid plus its 12,199-row join to resources — ~1.3 MB per
+request to deliver ~6 KB to the browser, ~156 MB/hour per idle open tab.
 
 **Fixed, and then fixed harder.** Three changes retired it, in order:
 
@@ -84,16 +89,15 @@ to the browser, ~156 MB/hour per idle open tab.
 A cold `/api/world` went from 67 s / 5,178,273 rows / 238 MB to **2.5 s / ~110 rows / ~0**. A
 heartbeat is **2,158 bytes**. `npm run seed` went from two minutes to about six seconds.
 
-Still worth your attention:
+What survives the move to local:
 
-- **`npm run egress`** reports rows sent and what they cost. Run it after any work that touches the
-  database, and report the number. It exists because nothing warned us the first time.
-- **Terrain is off the meter, the rest is not.** Everything still read per request — buildings,
-  settlements, characters, operations, stock — scales with how much the world holds, and
-  `buildings` and `settlements` are full reads, not viewport-scoped. That is cheap at a handful of
-  realms and is the next thing to cull if it ever isn't.
-- Beware anything that loops HTTP requests (`npm run check:rules` is ~110 calls a run) and beware
-  leaving a dev server with a tab open — much cheaper than it was, not free.
+- **The read path is still the read path.** Everything read per request — buildings, settlements,
+  characters, operations, stock — scales with how much the world holds, and `buildings` and
+  `settlements` are full reads, not viewport-scoped. Over a loopback socket that is latency
+  rather than money, but it is the same query and it is still the next thing to cull.
+- **`npm run egress` is retired as a ritual.** It reads `pg_stat_statements`, which a stock local
+  Postgres does not preload, and the number it prices was a Neon bill. Kept, not deleted: it is
+  the right tool again the day any of this is hosted. Do not report it per-turn any more.
 
 **Ceilings, current.** `route()` searches a window around the journey rather than allocating
 `gridSize²` buffers, and the overview bitmap is a fixed 1024² regardless of world size, so neither
@@ -113,9 +117,13 @@ than absolute tiles — so growing back to 6912 is one constant, not a retuning 
 
 Don't reopen these casually — each is load-bearing and most have code shaped around them.
 
-- **Tech stack** — TypeScript, SvelteKit (Svelte 5 runes), Postgres on Neon via Drizzle, hosted on
-  Vercel. No real-time transport: the client polls `GET /api/world` on a heartbeat that pauses on
-  `document.hidden`.
+- **Tech stack** — TypeScript, SvelteKit (Svelte 5 runes), PostgreSQL via Drizzle. No real-time
+  transport: the client polls `GET /api/world` on a heartbeat that pauses on `document.hidden`.
+- **It runs locally, and only locally** (2026-08-24). A native PostgreSQL 18 Windows service on
+  `localhost:5432`, database `ishigaki`; `npm run dev` for the game, `npm run build && npm start`
+  for the adapter-node production server. Vercel and Neon are gone. Nothing in the app was
+  platform-specific — the DB layer is plain postgres-js over `DATABASE_URL` and the adapter was
+  one import — which is why unhosting it cost a config change rather than a port.
 - **World model** — a dense tile grid, ~20 m a tile, generated as a pure function of the seed and
   stored nowhere. Settlements sit on seeded `start_position` rows with wilderness between them.
   Size is deliberately _not_ load-bearing: the generator is scale-invariant, `GRID_SIZE` is 1728²
