@@ -47,15 +47,24 @@ const START = start();
 // so the same twelve windows exist at any size; `WINDOW` stays 300 absolute tiles because what it
 // measures — a cluster, a channel, a straight run — is a length a body walks, not a fraction of a
 // continent.
-const WINDOW = 300;
+// **And the window has to fit inside the world.** 300 was a flat constant, on the reasoning that
+// what these tests measure — a cluster, a channel, a straight run — is a length a body walks rather
+// than a fraction of a continent. True, and it still walked off the edge the moment the world got
+// smaller than the sampling frame: at 512 the last origin plus a 300-tile window reaches past 500,
+// `terrainWindow` pads out-of-bounds with ' ', and three tests then reported a broken generator
+// while looking at blank paper. Capped at a fraction of the world, so it is a walkable length on a
+// big map and simply the biggest honest window on a small one.
+const WINDOW = Math.min(300, Math.round(GRID_SIZE * 0.17));
 const INSET = Math.round(GRID_SIZE * 0.087);
 const STEP = Math.round(GRID_SIZE * 0.217);
-const FAR_MARGIN = Math.round(GRID_SIZE * 0.13);
 const ORIGINS: [number, number][] = [];
-for (let y = INSET; y < GRID_SIZE - FAR_MARGIN; y += STEP)
-	for (let x = INSET; x < Math.round(GRID_SIZE * 0.82) - FAR_MARGIN; x += STEP)
-		ORIGINS.push([x, y]);
+for (let y = INSET; y + WINDOW <= GRID_SIZE; y += STEP)
+	for (let x = INSET; x + WINDOW <= Math.round(GRID_SIZE * 0.82); x += STEP) ORIGINS.push([x, y]);
 const WINDOWS = ORIGINS.map(([x, y]) => terrainWindow(x, y, WINDOW));
+// A sample of nothing passes every test below by vacuous truth — the exact failure this file
+// already learned once, when absolute margins laid zero windows across a 1728 world.
+if (WINDOWS.length === 0)
+	throw new Error(`no sampling window fits inside a ${GRID_SIZE}² world at WINDOW=${WINDOW}`);
 
 test('the sampled map speaks only the seed alphabet', () => {
 	for (const c of census.keys()) assert.ok(CHARS.has(c), `unknown terrain char '${c}'`);

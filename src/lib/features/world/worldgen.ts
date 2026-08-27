@@ -397,19 +397,25 @@ const warpY = field(WORLD_SEED + 21, GRID_SIZE * 0.101);
 // The old generator had the opposite failure: one octave at 11 tiles, pure local scatter, no regions
 // at all. A landscape has both, so this says both. `REGION_WEIGHT` is the dial between them.
 //
-// ponytail: these two stay in absolute tiles while elevation went fractional, and that is a choice,
-// not an oversight — a copse is a copse and an ore body is an ore body at any world size, and the
-// start rule needs wood and stone inside a *six-tile* circle, which is a length. What it costs is
-// that they are relatively coarser on a smaller map: 6912 → 1728 moved forest from 24.9% to 32.1%
-// of the ground and meadow the other way. Both read fine and every geometry test passes, so it is
-// left alone. Scale them the way `CONTINENT` is scaled the day a size makes the woods a wall.
+// **The regional half is a fraction of the world; the local half is a length.** These were both
+// absolute, with a note saying to scale them the day a world size made the woods a wall. 512 was
+// that day: a 900-tile moisture region against a 512-tile map is one lobe covering everything, so
+// the regional term stopped varying and the whole continent came out wooded — forest 45.6% and
+// meadow 18.9%, against 24.9% / 40%-ish at the size these were tuned at. The same failure the
+// elevation wavelengths already had, in the last place still carrying absolute lengths.
+//
+// The split is the fix, and it falls straight out of what `mix` already means. The *regional* term
+// is "which part of the continent is this" — a fraction, so a small world still has a wet end and a
+// dry end. The *local* term is the copse and the ore body, which are a fixed handful of tiles at
+// any world size, and the start rule needs wood and stone inside a *six-tile* circle, so those stay
+// exactly where they were.
 const REGION_WEIGHT = 0.62;
 const mix =
 	(regional: (x: number, y: number) => number, local: (x: number, y: number) => number) =>
 	(x: number, y: number) =>
 		REGION_WEIGHT * regional(x, y) + (1 - REGION_WEIGHT) * local(x, y);
-const minerals = mix(fbm(WORLD_SEED + 22, 4, 160), field(WORLD_SEED + 27, 5));
-const moistureNoise = mix(fbm(WORLD_SEED + 23, 5, 900), field(WORLD_SEED + 28, 9));
+const minerals = mix(fbm(WORLD_SEED + 22, 4, GRID_SIZE * 0.023), field(WORLD_SEED + 27, 5));
+const moistureNoise = mix(fbm(WORLD_SEED + 23, 5, GRID_SIZE * 0.13), field(WORLD_SEED + 28, 9));
 
 // Domain warp: elevation is sampled at (x, y) *displaced* by a second pair of noise fields, rather
 // than at (x, y) itself. A straight fBm call reads as rings around each octave's lattice points —

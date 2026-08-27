@@ -775,7 +775,10 @@ test('snappedEdge tiles exactly: every tile’s right edge is the next tile’s 
 
 test('worldToMinimap and minimapToWorld round-trip at every corner and a fractional edge', () => {
 	const size = 200;
-	for (const t of [0, 1, 500, 1447.999, GRID_SIZE]) {
+	// Sample points derived from the world rather than written down: these were 500 and 1447.999,
+	// literals from a 1448-tile world, and they silently walked off the edge of every smaller map
+	// that followed.
+	for (const t of [0, 1, GRID_SIZE * 0.35, GRID_SIZE - 0.001, GRID_SIZE]) {
 		const px = worldToMinimap(t, size);
 		assert.ok(px >= 0 && px <= size + 1e-9, `${t} mapped outside the minimap square: ${px}`);
 		assert.ok(

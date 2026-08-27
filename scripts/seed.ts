@@ -222,16 +222,19 @@ await db
 // not — that gap is VISION's deferred commoner-aggregate tier, not something this pass fixes.
 const MILESTONES = [
 	{ population: 3, radius: 6 },
-	{ population: 8, radius: 9 },
-	{ population: 15, radius: 13 },
-	{ population: 25, radius: 18 },
-	{ population: 40, radius: 24 },
-	{ population: 70, radius: 32 },
-	{ population: 120, radius: 42 },
-	{ population: 200, radius: 55 },
-	{ population: 350, radius: 72 },
-	{ population: 600, radius: 95 },
-	{ population: 1000, radius: 138 }
+	{ population: 8, radius: 8 },
+	{ population: 15, radius: 10 },
+	{ population: 25, radius: 12 },
+	{ population: 40, radius: 15 },
+	{ population: 70, radius: 18 },
+	{ population: 120, radius: 22 },
+	{ population: 200, radius: 27 },
+	{ population: 350, radius: 32 },
+	{ population: 600, radius: 38 },
+	{ population: 1000, radius: 45 },
+	{ population: 1800, radius: 52 },
+	{ population: 3000, radius: 58 },
+	{ population: 5000, radius: 64 }
 ];
 // The first rung has to be the same circle `findStarts` already searched the generated map for
 // (world.ts's START_REACH_RADIUS, consumed there and here) — a mismatch would mean the map's own

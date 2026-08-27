@@ -1,40 +1,34 @@
 // Client-safe: shared constants, wire types, and the position math. No db imports.
 
-// 1728×1728 — a quarter of the continent's width, on purpose, for the build phase. 2,985,984 tiles,
-// ~35 km across, 9 openings.
+// 512×512 — one city and the country it can see, not a continent. 262,144 tiles, ~10 km across.
 //
-// **The continent is still the target; this is a working size.** The focus is the single-city loop
-// (see CLAUDE.md's "Where the focus is") and world area buys nothing there while costing real time
-// on every restart: the coarse hydrology grid is built eagerly at import, server *and* browser, and
-// the start search runs on every seed. Measured, 6912 → 1728: import 1,276 ms → 153 ms, start
-// search 26.4 s → 1.8 s. That is the whole reason for the number, and flipping it back is this one
-// line — the generator is scale-invariant now (see worldgen.ts's CONTINENT), so the world grows
-// back into the same continent rather than into a retuning pass.
+// **The world is sized to the game now, and the game is one city.** A single realm's mature reach
+// is radius 64 (MATURE_REACH_RADIUS below), so this holds it about twenty times over by area: room to walk
+// somewhere, room for the reach to grow into, and nothing paid for ground no one will ever stand on.
+// The costs that made a big world expensive — the coarse hydrology grid built eagerly at import on
+// server *and* browser, and the start sweep — both scale with area, and at this size both are
+// effectively free.
 //
-// The derivation of 6912 stands, and is why it is the number to return to:
+// This was 6912 (a continent, 47.8M tiles) and then 1728 while the shared world was still the plan.
+// Neither number is lost: the generator is scale-invariant — the continental wavelengths are
+// fractions of GRID_SIZE rather than absolute tiles, see worldgen.ts's CONTINENT — so growing back
+// is this one constant, not a retuning pass. 512 is 32 × 16, an exact multiple of worldgen.ts's
+// COARSE, so the coarse hydrology grid has no ragged final row to special-case.
+//
+// The derivation of the continent stands, and is what to return to if this ever becomes a world of
+// many realms again:
 //
 // Measured against Lands of Lords' own reported numbers rather than guessed (its tile-detail pages
 // prove one coordinate is one tile): continent Terra Borealis is 18,834 km² split across 113
-// domains, so one domain averages ~23.8 km² of *claimed* land (confirmed against a named domain,
-// Brame-Sur-Mer, at 5,893 acres = 23.8 km²) — out of a continent where claimed land is only ~14%
-// of the total. The other 86% is wilderness, and that ratio is the point: it is what makes going
-// somewhere mean anything.
+// domains, and 113 domains at 14% of the land puts the whole world near 134,000 km². A tile is 20 m
+// (400 m²), so a domain that size is ~59,620 tiles — a circle of radius 138 — and 113 of those over
+// 14% of the world puts the world at ~48M tiles, which is 6912².
 //
-// A tile is 20 m (400 m²), so a domain that size is ~59,620 of our tiles — a circle of radius 138
-// (MATURE_REACH_RADIUS below), sized to that, not the other way round. 113 of those over 14% of the
-// world puts the world at ~48M tiles. 6912 rather than a round 6900 because it is 432 × 16: an
-// exact multiple of worldgen.ts's COARSE, so the coarse hydrology grid has no ragged final row to
-// special-case. 1728 is 6912 / 4 and keeps that property (288 × 6).
-//
-// **Held back until the generator could carry it.** This was 1448 while the world was built
-// eagerly, tile by tile, into typed arrays at import — at 48M tiles that is minutes of CPU and
-// gigabytes of heap per cold start, plus a 2.1M-row seed and a 96 MB terrain payload. None of those
-// exist now; see worldgen.ts's header. Tile size stays 20 m deliberately: LoL's is 8.5 m and its
-// cities read as streets of individual buildings, but what makes that true is *thousands of
-// buildings*, not the tile — ours caps at a population of 1,000, so a finer tile would spread the
-// same hundred buildings over more ground and read worse. That gap closes with VISION's deferred
-// commoner-aggregate tier, not with a map change.
-export const GRID_SIZE = 1728;
+// Tile size stays 20 m deliberately. LoL's is 8.5 m and its cities look denser for it, but its cap
+// is on *buildings*, not the tile — a finer tile here would spread the same buildings over more
+// ground and read worse. Density comes from the reach shrinking and the population ceiling rising,
+// which is what this pass does, not from a smaller tile. See issue #25.
+export const GRID_SIZE = 512;
 
 // START used to live here. It is derived from the terrain now — see `findStarts` in worldgen.ts —
 // because a written-down coordinate cannot notice that the ground under it has become a lake.
@@ -107,15 +101,23 @@ export const START_REACH_RADIUS = 6;
 
 // The top rung of the seeded reach_milestone table — the largest a settlement's sphere of
 // influence ever grows (seed.ts's own MILESTONES asserts its last radius matches this, the same
-// way it asserts the first matches START_REACH_RADIUS). Named here so `findStarts` (worldgen.ts)
-// can derive its minimum separation from it rather than restating a magic number: two mature
-// reaches just touching is twice this — see MIN_START_SEPARATION there.
+// way it asserts the first matches START_REACH_RADIUS).
 //
-// 138 — a real Lands of Lords domain's worth of land (see GRID_SIZE's own comment for the
-// derivation): ~276 tiles / ~5.5 km across, ~59,820 tiles of sphere of influence, up from 95 when
-// the ladder's top rung was sized to "a city" rather than to a measured domain. Moves with
-// GRID_SIZE and seed.ts's MILESTONES; see the ladder there for the rungs beneath it.
-export const MATURE_REACH_RADIUS = 138;
+// **64, down from a measured Lands of Lords domain's 138, and that is the point.** The old number
+// was derived from LoL's own land area per domain, and it is the right answer for a world of many
+// neighbouring realms. For one player it produced a city that was not a city: the population caps
+// at what your housing holds, so a grown settlement is on the order of a hundred buildings, and a
+// hundred buildings scattered over the ~59,820 tiles inside radius 138 covers 0.2% of the ground.
+// The map read as a hamlet with an enormous exclusion zone around it.
+//
+// Radius 64 is ~12,868 tiles, ~2.6 km across, and the same settlement grown to the new ladder's
+// 5,000 people fills a few percent of it — roughly twenty-five times the density, and the first
+// version of this game where a town looks built rather than sprinkled.
+//
+// **A game-feel number, not a derived one.** It trades reachable land for density: resources inside
+// the reach shrink with the circle, so this is exactly the knob to move if the settlement starves or
+// if the city later reads as cramped. Moves with seed.ts's MILESTONES; see the ladder there.
+export const MATURE_REACH_RADIUS = 64;
 
 /**
  * The world coordinate (in cell units, fractional) under a pane-relative pixel — read the pane's
