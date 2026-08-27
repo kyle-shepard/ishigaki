@@ -398,44 +398,6 @@ export const gameConfig = pgTable(
 	(t) => [check('game_config_singleton', sql`${t.id} = 1`)]
 );
 
-// Where a realm can open — one row per legal, mutually well-separated opening `findStarts`
-// (worldgen.ts) found on the generated map, seeded once and claimed as realms are created. This
-// used to be two columns on `game_config` (`start_x`/`start_y`) naming the single opening every
-// realm shared (VISION #4's interim override — every visitor got an isolated sandbox at the same
-// coordinates); now that occupancy is world-shared and starts are scattered, a realm needs its
-// *own* opening, so the single pair became a table. `x`/`y` name the hamlet tile alone —
-// world.server.ts's own `startBlockFrom` derives the rest (the two Houses, the Barn, the
-// Marketplace, the settlers' row) from just that, the same way it always has.
-export const startPosition = pgTable(
-	'start_position',
-	{
-		id: serial('id').primaryKey(),
-		x: integer('x').notNull(),
-		y: integer('y').notNull(),
-		// Null means unclaimed. `ensurePlayer` claims the first unclaimed row atomically
-		// (`UPDATE ... WHERE claimed_by_player_id IS NULL ... LIMIT 1 ... RETURNING`), so two
-		// realms created at the same moment can never land on the same opening. `ON DELETE SET
-		// NULL` rather than the schema's usual no-cascade: a start slot isn't something a player
-		// spent time on, it's infrastructure — when a realm is deleted (`deletePlayer`, the
-		// "New game" verb) the opening it held goes back into the pool for the next visitor,
-		// which is what keeps a finite map from running out of room for new realms as old ones
-		// come and go.
-		claimedByPlayerId: integer('claimed_by_player_id').references(() => player.id, {
-			onDelete: 'set null'
-		})
-	},
-	(t) => [
-		// The natural key: the seed upserts on it, the same idiom as building_type/resource's own
-		// display_name, so a reseed against an unchanged map touches no row.
-		uniqueIndex('start_position_xy_idx').on(t.x, t.y),
-		// Same reasoning and the same `sql.raw` mechanics as every other coordinate bound in this
-		// schema (see building_road_mask_range for the general note) — a coordinate's bound is the
-		// grid, sourced from the one constant rather than typed twice.
-		check('start_position_x_range', sql`${t.x} >= 0 AND ${t.x} < ${sql.raw(String(GRID_SIZE))}`),
-		check('start_position_y_range', sql`${t.y} >= 0 AND ${t.y} < ${sql.raw(String(GRID_SIZE))}`)
-	]
-);
-
 // Held stock, one row per (settlement, resource). No cap this epic — capacity is a later
 // lever and the barn is where it will hang off.
 export const stock = pgTable(

@@ -50,7 +50,7 @@
 
 // The `.ts` extension is load-bearing: this module is imported by `scripts/` under plain Node,
 // which does not resolve extensionless paths. Same reason world.test.ts writes it that way.
-import { GRID_SIZE, MATURE_REACH_RADIUS, START_REACH_RADIUS, withinReach } from './world.ts';
+import { GRID_SIZE, START_REACH_RADIUS, withinReach } from './world.ts';
 
 /** Change this and the world changes. Nothing else does. */
 export const WORLD_SEED = 90210;
@@ -915,25 +915,6 @@ function hasStartingResources(hx: number, hy: number) {
 	return false;
 }
 
-/**
- * How far apart two accepted openings must sit.
- *
- * **Not "two mature reaches just touching" any more**, which is what this was and which produced a
- * world with no wilderness in it at any size: the search accepts every candidate that clears the
- * bar, so a separation of exactly `MATURE_REACH_RADIUS * 2` packs any map to roughly 68% claimed
- * land, neighbours shoulder to shoulder. Lands of Lords — the north star — runs 113 domains over a
- * continent that is 86% wild, and that ratio is the thing that makes travelling somewhere mean
- * anything.
- *
- * `WILDERNESS_RATIO` is how many mature-reach diameters of empty ground sit between two realms'
- * borders. 2.5 lands claimed land near LoL's own 14% at the grid size this world is built for; it
- * is a game-feel number, tune it and the frontier gets wider or narrower without anything else
- * moving. Derived from MATURE_REACH_RADIUS rather than written down separately, so a retuned
- * milestone ladder (seed.ts) cannot leave it stale.
- */
-const WILDERNESS_RATIO = 1.87;
-const MIN_START_SEPARATION = Math.round(MATURE_REACH_RADIUS * 2 * WILDERNESS_RATIO);
-
 /** The hamlet, its two flanking buildings, the Marketplace, and the settlers' row — everything a
  * fresh realm needs placed, derived from the one tile that anchors all of it. */
 export type StartBlock = {
@@ -971,37 +952,37 @@ function startBlockFor(hx: number, hy: number): StartBlock {
 
 /**
  * How far apart the candidate sweep steps. The search used to test *every* tile on the map, which
- * at 47.8M tiles is 47.8M full classifications plus a 113-tile reach census on each survivor — the
- * single most expensive thing in this file by a wide margin, and pure waste: accepted openings end
- * up `MIN_START_SEPARATION` apart regardless, so all but a handful of those candidates were only
- * ever going to be rejected for being too close to one already taken.
+ * at continental scale is tens of millions of full classifications plus a reach census on each
+ * survivor — the single most expensive thing in this file by a wide margin.
  *
- * 10 tiles is fifty times finer than the separation the packer enforces, so the openings it finds
- * sit within a few tiles of the ones an exhaustive sweep would have picked — and it is a hundredfold
- * less work. It is a real trade against a perfect packing, bought for a search that costs seconds
- * instead of an hour.
+ * **The sweep is now looking for exactly one opening**, so the stride is no longer a trade against
+ * packing quality — it is a trade against how near the map's centre the one start ends up. At 10
+ * tiles that is within a few tiles of what an exhaustive sweep would pick, for a hundredth of the
+ * work.
  *
  * It is not merely a speed dial: a legal opening needs clear meadow *and* wood *and* stone inside a
  * six-tile circle, which is a rare conjunction, so the stride sets how many of them the map actually
- * offers. At 24 this world yielded 35 openings against the ~110 it can hold. The cheap test (`clear`)
- * runs first and rejects almost everything, so a finer sweep costs far less than the candidate count
- * suggests.
+ * offers. The cheap test (`clear`) runs first and rejects almost everything, so a finer sweep costs
+ * far less than the candidate count suggests.
  */
 const START_STRIDE = 10;
 
 /**
- * Every opening the generated map holds: legal by the same rule as ever (a `START_MARGIN`-clear
- * block of grass, `START_FOREST` Forest and `START_STONE` Stone inside its own
- * `START_REACH_RADIUS` circle), no two closer than `MIN_START_SEPARATION`.
+ * Where the realm opens: the legal spot nearest the middle of the map. Legal by the same rule as
+ * ever — a `START_MARGIN`-clear block of grass, with `START_FOREST` Forest and `START_STONE` Stone
+ * inside its own `START_REACH_RADIUS` circle.
  *
  * Searched rather than declared: a hand-placed constant cannot notice when the ground under it
- * moves.
+ * moves. Deterministic and reproducible for the same seed — candidates are swept on a fixed stride
+ * and the one closest to the centre wins, ties broken by scan order.
  *
- * Deterministic, and reproducible for the same map: candidates are swept on a fixed stride, ordered
- * closest-to-the-map's-centre first (ties broken by scan order), then accepted greedily, a
- * candidate joining only if it is far enough from every start already accepted.
+ * **This used to return every opening the map held, mutually separated by a wilderness margin**, so
+ * that many realms could be packed onto one continent without their reaches touching. The game is
+ * single-player now: there is one realm, so there is one opening, and the packer, the separation
+ * constant and the `start_position` table that stored the results are all gone. What is left is the
+ * quality bar, which is the part that was ever load-bearing for one player.
  */
-function findStarts(): { x: number; y: number }[] {
+function findStart(): { x: number; y: number } | null {
 	// Buildings on `y`, settlers on `y + 1`, three wide and centred on the hamlet — then the margin
 	// around all of it. The Marketplace tile (hx, hy - 1) already sits inside this block, so a
 	// candidate that clears it needs no separate check.
@@ -1014,55 +995,49 @@ function findStarts(): { x: number; y: number }[] {
 		return true;
 	};
 	const mid = (GRID_SIZE - 1) / 2;
-	const candidates: { x: number; y: number; d: number }[] = [];
+	let best: { x: number; y: number; d: number } | null = null;
 	for (let y = 0; y < GRID_SIZE; y += START_STRIDE)
 		for (let x = 0; x < GRID_SIZE; x += START_STRIDE) {
+			const d = Math.hypot(x - mid, y - mid);
+			// Distance first: it is arithmetic, and it rejects most of the map before the expensive
+			// terrain census ever runs. `<` rather than `<=` keeps scan order as the tie-break.
+			if (best && d >= best.d) continue;
 			if (!clear(x, y) || !hasStartingResources(x, y)) continue;
-			candidates.push({ x, y, d: Math.hypot(x - mid, y - mid) });
+			best = { x, y, d };
 		}
-	// A stable sort (guaranteed since ES2019) keeps same-distance candidates in scan order.
-	candidates.sort((a, b) => a.d - b.d);
-
-	const accepted: { x: number; y: number }[] = [];
-	for (const c of candidates) {
-		if (accepted.every((a) => Math.hypot(a.x - c.x, a.y - c.y) >= MIN_START_SEPARATION))
-			accepted.push({ x: c.x, y: c.y });
-	}
-	return accepted;
+	return best;
 }
 
 /**
  * The seed the world is actually made of. It used to be possible for this to differ from
  * `WORLD_SEED`: the generator rerolled until it found a map with somewhere to live. That loop is
  * gone with the eager whole-grid build it depended on — rerolling now means rebuilding the coarse
- * grid and re-sweeping for starts, and "no opening anywhere on a continent" is not a failure mode a
- * 47.8M-tile map has. `findStarts` throwing is the honest report if it ever becomes one.
+ * grid and re-sweeping for a start, and "no opening anywhere on a continent" is not a failure mode a
+ * map this size has. `start()` throwing is the honest report if it ever becomes one.
  */
 export const MAP_SEED = WORLD_SEED;
 
 /**
- * Every realm-sized opening the map holds, closest-to-centre first and mutually
- * `MIN_START_SEPARATION` apart — see `findStarts`. `ensurePlayer` (world.server.ts) claims the
- * first unclaimed one from the `start_position` table the seed writes this into; once every row is
- * claimed the world is full, and it says so rather than stacking a second realm on one opening.
+ * The one opening this map offers, as everything a fresh realm needs placed — see `findStart`.
+ * `ensurePlayer` (world.server.ts) builds the starting hamlet on it.
  *
- * Lazy, and deliberately: this is a multi-second sweep and only the seed and the tests ever want
- * it. The server imports this module for `terrainCharAt` on every cold start and must not pay for a
- * start search it never reads — which is exactly what a module-level `findStarts()` call did.
+ * Lazy, and deliberately: this is a full sweep of the map and only the seed, `ensurePlayer` and the
+ * tests ever want it. The server imports this module for `terrainCharAt` on every cold start and
+ * must not pay for a start search it never reads — which is exactly what a module-level call did.
  */
-let startsCache: StartBlock[] | null = null;
-export function starts(): StartBlock[] {
-	if (!startsCache) {
-		const found = findStarts();
-		if (found.length === 0)
+let startCache: StartBlock | null = null;
+export function start(): StartBlock {
+	if (!startCache) {
+		const found = findStart();
+		if (!found)
 			throw new Error(
 				`no opening on the map has ${START_MARGIN} tiles of clear grass around a hamlet with ` +
 					`${START_FOREST} Forest and ${START_STONE} Stone within ${START_REACH_RADIUS} tiles of ` +
 					`its Marketplace — swept every ${START_STRIDE} tiles from seed ${WORLD_SEED}`
 			);
-		startsCache = found.map((s) => startBlockFor(s.x, s.y));
+		startCache = startBlockFor(found.x, found.y);
 	}
-	return startsCache;
+	return startCache;
 }
 
 /**

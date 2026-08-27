@@ -63,23 +63,19 @@ async function readWorld() {
 	return { status: live.status, body: { ...statics, ...live.body } };
 }
 
-// Occupancy is world-shared now (VISION #4's reversal), so a bare `cookie = ''` no longer buys a
-// case a fresh, unoccupied map the way it did when every sandbox was invisible to every other —
-// the ground a case built on yesterday's realm is still built on today's. It also runs up against
-// a finite resource: start_position holds one row per opening `findStarts` found on the map
-// (eleven on the seeded 256×256 world at the time of writing), and this file resets its sandbox
-// roughly twenty times a run.
+// Occupancy is a property of the ground, not of a player, so a bare `cookie = ''` does not buy a
+// case a fresh, unoccupied map — the ground a case built on a moment ago is still built on. And the
+// game is single-player: `ensurePlayer` returns the one realm in the database rather than minting
+// another, so clearing the cookie now buys nothing at all.
 //
-// `deletePlayer` (the "New game" verb, `/api/new-game`) is what solves both problems at once, for
-// free: it deletes the outgoing realm's buildings — so the ground it stood on is unoccupied again —
-// and frees the start_position row it held (`ON DELETE SET NULL`) rather than leaving it claimed
-// forever. Freeing before minting means at most one of this script's own realms is ever alive, so a
-// twenty-reset run never draws the pool down however small it is.
+// `deletePlayer` (the "New game" verb, `/api/new-game`) is what solves it: it deletes the outgoing
+// realm's buildings, so the ground it stood on is unoccupied again, and the next request builds a
+// fresh hamlet on the map's one opening.
 //
-// What it does **not** buy is a fixed address. `ensurePlayer` claims the lowest-id *unclaimed* row,
-// and "unclaimed" depends on every other realm in the world — including one left behind by a run
-// that crashed before it could free its own. So a new realm may well open somewhere else, and every
-// coordinate below is resolved from `START`, which `openingOf` re-reads from the wire on each reset.
+// The opening itself no longer moves — it is `start()`, a pure function of the seed, and every
+// realm this script creates lands on it. Coordinates below are still resolved from `START`, which
+// `openingOf` re-reads from the wire on each reset, because reading the answer the server actually
+// used is cheaper to keep true than a second copy of the derivation.
 // An earlier version of this comment claimed the opening was always the same one and imported
 // worldgen's `START` on the strength of it; the result was a run that opened at a different hamlet
 // and reported every case as OUTSIDE_REACH.

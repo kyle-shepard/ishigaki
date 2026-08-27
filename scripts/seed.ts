@@ -17,7 +17,6 @@ import {
 	recipeInput,
 	resource,
 	skill,
-	startPosition,
 	terrainType
 } from '../src/lib/server/db/schema.ts';
 import {
@@ -26,7 +25,7 @@ import {
 	START_REACH_RADIUS
 } from '../src/lib/features/world/world.ts';
 import {
-	starts,
+	start,
 	terrainCensus,
 	terrainCharAt,
 	WORLD_SEED
@@ -54,18 +53,15 @@ const db = drizzle(client);
 // seeding prod. Splitting the Neon branches was right and severed that path; this is what
 // replaces it.
 const WIPE = process.argv.includes('--wipe');
-// Resolved once and reused. `starts()` sweeps the map for legal openings — seconds of work at
-// continent scale — and this script asks about them in four separate places.
-const STARTS = starts();
+// Resolved once and reused. `start()` sweeps the map for the one legal opening and this script
+// reports it; `ensurePlayer` computes the same answer from the same pure function when it builds
+// the hamlet, so nothing is stored here for it to read.
+const START = start();
 const [{ players }] = await db.select({ players: sql<number>`count(*)::int` }).from(player);
 
 if (WIPE) {
-	// start_position named explicitly rather than left to CASCADE: it references player, so
-	// truncating player would empty it either way, but naming it is what makes "every opening goes
-	// back into the pool, unclaimed" a decision on the page rather than a side effect of CASCADE.
-	// It is re-populated, unclaimed, by the ordinary upsert below regardless of WIPE.
 	await db.execute(
-		sql`TRUNCATE operation, building, character, building_cost, building_type, stock, tile_stock, settlement, player, start_position, terrain_type, resource RESTART IDENTITY CASCADE`
+		sql`TRUNCATE operation, building, character, building_cost, building_type, stock, tile_stock, settlement, player, terrain_type, resource RESTART IDENTITY CASCADE`
 	);
 }
 
@@ -201,26 +197,6 @@ await db
 			terrainHash: sql`excluded.terrain_hash`
 		}
 	});
-
-// Every legal opening the map holds (worldgen.ts's `starts()` — closest-to-centre first, mutually
-// well separated), upserted by physical tile so a reseed that changes nothing about the map
-// touches nothing here either. Claims ride along untouched (claimed_by_player_id isn't in any SET
-// list below) — an opening a realm already stands on keeps standing on it across a reseed.
-await db
-	.insert(startPosition)
-	.values(STARTS.map((s) => ({ x: s.hamletX, y: s.hamletY })))
-	.onConflictDoNothing({ target: [startPosition.x, startPosition.y] });
-// An opening dropped from the map (a retuned generator moved or removed one) has to actually stop
-// being offered — same argument as building_cost and the other tuning tables in this file. Only
-// unclaimed rows: a start a realm is already standing on cannot be deleted out from under it, and
-// worldgen.ts's own separation guarantee means a still-legal opening never moves under a stable
-// WORLD_SEED anyway, so this only ever fires on a genuine map change.
-await db.execute(
-	sql`DELETE FROM start_position WHERE claimed_by_player_id IS NULL AND (x, y) NOT IN (${sql.join(
-		STARTS.map((s) => sql`(${s.hamletX}, ${s.hamletY})`),
-		sql`, `
-	)})`
-);
 
 // The tuning data behind the reach's growth (decision 8: LoL-style discrete steps, not a tile per
 // head). Content, not code (VISION #10): retuning a threshold or its radius is an UPDATE against a
@@ -878,27 +854,24 @@ const unknown = [...census.keys()].filter((c) => !byChar.has(c));
 if (unknown.length > 0)
 	throw new Error(`generator produced unknown terrain char(s): ${unknown.join(', ')}`);
 
-// Every new player's hamlet and characters land on one of these tiles, so this is the one check
-// that ties the generated map to the starts it hands out: a retuned threshold, a one-character
-// typo, or a startBlockFor edit that walks off the clear block all land here rather than putting
-// somebody in a lake. It reads the real terrain row, so it also catches '.' being retuned to
-// something that isn't Meadow. Checked for every entry in STARTS, not just the first — a realm can
-// land on any of them.
+// The realm's hamlet and characters land on these tiles, so this is the one check that ties the
+// generated map to the start it hands out: a retuned threshold, a one-character typo, or a
+// startBlockFor edit that walks off the clear block all land here rather than putting somebody in
+// a lake. It reads the real terrain row, so it also catches '.' being retuned to something that
+// isn't Meadow.
 const meadowAt = (x: number, y: number) => {
 	const name = byChar.get(terrainCharAt(x, y))!.displayName;
 	if (name !== 'Meadow') throw new Error(`start tile (${x}, ${y}) is ${name}, must be Meadow`);
 };
-for (const s of STARTS) {
-	meadowAt(s.hamletX, s.hamletY);
-	meadowAt(s.house2X, s.house2Y);
-	meadowAt(s.barnX, s.barnY);
-	meadowAt(s.marketX, s.marketY);
-	meadowAt(s.characterX, s.characterY);
-	// The three starting characters stand shoulder to shoulder from characterX - 1 (see
-	// STARTING_CHARACTERS in world.server.ts), so their tiles have to be open ground too.
-	meadowAt(s.characterX - 1, s.characterY);
-	meadowAt(s.characterX + 1, s.characterY);
-}
+meadowAt(START.hamletX, START.hamletY);
+meadowAt(START.house2X, START.house2Y);
+meadowAt(START.barnX, START.barnY);
+meadowAt(START.marketX, START.marketY);
+meadowAt(START.characterX, START.characterY);
+// The three starting characters stand shoulder to shoulder from characterX - 1 (see
+// STARTING_CHARACTERS in world.server.ts), so their tiles have to be open ground too.
+meadowAt(START.characterX - 1, START.characterY);
+meadowAt(START.characterX + 1, START.characterY);
 
 // An extracted resource needs somewhere to extract it from: a Quarry is placeable *only* on a
 // Stone outcrop, so a map with no outcrop strands Stone and seals the ladder the winnability
@@ -924,7 +897,7 @@ console.log(
 	(WIPE ? `WIPED ${players} player realm(s), then ` : 'content only, no realms touched: ') +
 		`${buildingTypes.length} building types, ${resources.length} resources, ` +
 		`${terrainRows.length} terrain types, ${GRID_SIZE * GRID_SIZE} tiles generated (none ` +
-		`stored), ${STARTS.length} start position(s) · world_version ${worldVersion}` +
+		`stored), realm opens at ${START.hamletX}, ${START.hamletY} · world_version ${worldVersion}` +
 		(WIPE ? '' : ` · ${players} existing realm(s) left alone`)
 );
 await client.end();

@@ -12,7 +12,7 @@
 import {
 	COARSE,
 	MAP_SEED,
-	starts,
+	start,
 	terrainCensus,
 	terrainWindow,
 	WORLD_SEED
@@ -47,19 +47,16 @@ const started = Date.now();
 const rows = terrainWindow(originX, originY, size, stride);
 const drawnMs = Date.now() - started;
 
-// One mark per opening `starts()` found — base-36 so a two-digit start count still fits one
-// character (0-9 then a-z), closest-to-the-map's-centre first, so the numbering itself shows the
-// search order. Only the hamlet tile is marked, not its whole block: with dozens of openings,
-// marking every tile of every start would bury the terrain under its own overlay. Keyed by the
-// nearest character cell this rendering actually draws, so a start still shows up even when its
-// exact tile isn't one the stride happens to land on.
+// The realm's opening, marked '0'. Only the hamlet tile is marked, not its whole block, and it is
+// keyed by the nearest character cell this rendering actually draws, so it still shows up even when
+// its exact tile isn't one the stride happens to land on.
 // Tolerated rather than fatal: "no legal opening anywhere" is a *tuning* outcome, and the whole
 // reason to run this script is to look at the world that caused it. Throwing here printed nothing
 // at all, which is the least useful possible response to a map you need to inspect.
-let found: ReturnType<typeof starts> = [];
+let found: ReturnType<typeof start>[] = [];
 let startsError = '';
 try {
-	found = starts();
+	found = [start()];
 } catch (e) {
 	startsError = (e as Error).message;
 }
@@ -92,7 +89,7 @@ console.log(
 	`seed ${MAP_SEED}${MAP_SEED === WORLD_SEED ? '' : ` (rerolled from ${WORLD_SEED})`} · ` +
 		`${GRID_SIZE}x${GRID_SIZE} = ${GRID_SIZE * GRID_SIZE} tiles · coarse ${Math.ceil(GRID_SIZE / COARSE)}^2 · ` +
 		(found.length
-			? `${found.length} start(s), closest at ${found[0].hamletX}, ${found[0].hamletY}`
+			? `realm opens at ${found[0].hamletX}, ${found[0].hamletY}`
 			: `NO STARTS — ${startsError}`)
 );
 console.log(

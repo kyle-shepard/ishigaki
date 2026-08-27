@@ -16,7 +16,6 @@ import {
 	resource,
 	settlement,
 	skill,
-	startPosition,
 	stock,
 	terrainType,
 	tileStock
@@ -44,7 +43,7 @@ import {
 } from './world';
 // Generation, not a query — see `loadStaticWorld`'s own comment for why the read path now imports
 // the generator it used to deliberately avoid.
-import { terrainCensus, terrainCharAt } from './worldgen';
+import { start as worldStart, terrainCensus, terrainCharAt } from './worldgen';
 import { terrainDataHash } from './worldgen.hash';
 
 // How fast a starting settler walks, in tiles per second. Not part of the start block, which is
@@ -83,31 +82,6 @@ export type PlayerSession = {
 };
 
 /**
- * The rest of the start block, derived from the hamlet tile alone. `start_position` stores only
- * `x`/`y`, not six columns — worldgen.ts's `findStarts` clears the same shape (a second House to
- * the hamlet's west, the Barn to its east, the settlers on the row below) for every opening it
- * finds, so re-deriving it here rather than storing it again is the same fact read once instead of
- * kept twice, for every start rather than just one. Named once so a placement rule only has to be
- * right in one place, not repeated at every call site in `ensurePlayer`.
- */
-function startBlockFrom(hamletX: number, hamletY: number) {
-	return {
-		hamletX,
-		hamletY,
-		house2X: hamletX - 1,
-		house2Y: hamletY,
-		barnX: hamletX + 1,
-		barnY: hamletY,
-		// The Marketplace, and so the centre of the realm's reach — one tile north of the hamlet,
-		// the exact tile worldgen.ts's startBlockFor's marketX/marketY names.
-		marketX: hamletX,
-		marketY: hamletY - 1,
-		characterX: hamletX,
-		characterY: hamletY + 1
-	};
-}
-
-/**
  * Resolves the caller's sandbox, creating one on first visit. Returns the id to store in
  * the cookie.
  *
@@ -125,25 +99,28 @@ function startBlockFrom(hamletX: number, hamletY: number) {
  * disposable, and is what the accounts epic (VISION #10) replaces.
  */
 export async function ensurePlayer(id: number | null): Promise<PlayerSession> {
-	if (id !== null) {
-		// A usable realm is a player that still has a *settlement*, not merely a player row.
-		// resolveWorld opens by locking the settlement and dereferences it (home.id), so a
-		// player without one 500s on every read. App code never creates that state — player and
-		// settlement are made and destroyed together — but a save-breaking DB change can: the
-		// intended path deletes the player rows (see below), yet a partial rebuild that drops
-		// settlements while leaving players behind would strand every affected cookie in an
-		// unrecoverable retry loop. Checking the settlement here routes those cookies down the
-		// same mint-a-fresh-world-and-say-so path as a fully deleted realm.
-		const [home] = await db
-			.select({ id: settlement.id })
-			.from(settlement)
-			.where(eq(settlement.playerId, id));
-		if (home) return { playerId: id, worldReset: false };
-	}
+	// **Single-player.** The cookie argument is ignored, and kept only so the caller's signature
+	// does not have to change: there is exactly one realm in this database, so whoever asks gets
+	// it. This used to mint a player per cookie-less request and claim them each a different
+	// opening off `start_position` — the shared-world model, retired with the hosting. The
+	// ponytail note in hooks.server.ts about every bot minting a world goes with it: there is
+	// nothing left to mint.
+	//
+	// A usable realm is a player that still has a *settlement*, not merely a player row.
+	// resolveWorld opens by locking the settlement and dereferences it (home.id), so a player
+	// without one 500s on every read. App code never creates that state — player and settlement
+	// are made and destroyed together — but a save-breaking DB change can, and such a realm has
+	// to fall through to the create path rather than strand every request in a retry loop.
+	const [home] = await db
+		.select({ playerId: settlement.playerId })
+		.from(settlement)
+		.orderBy(asc(settlement.id))
+		.limit(1);
+	if (home) return { playerId: home.playerId, worldReset: false };
 
 	const playerId = await db.transaction(async (tx) => {
 		// The building catalog is global and seeded, not per-player. Without it there is no
-		// hamlet to hand out, which is a broken deploy rather than a new-player problem.
+		// hamlet to hand out, which is a broken install rather than a new-player problem.
 		// Looked up by name, not by `limit(1)`: there is more than one type now, and an
 		// unordered pick would eventually hand somebody a barn to live in.
 		const catalog = new Map((await tx.select().from(buildingType)).map((t) => [t.displayName, t]));
@@ -159,39 +136,19 @@ export async function ensurePlayer(id: number | null): Promise<PlayerSession> {
 		if (resources.length === 0)
 			throw new Error('no resource rows — run `npm run seed` against this database');
 
+		// Stale player rows with no settlement would otherwise accumulate one per rebuild, and
+		// each one is a foreign key nothing points at. Cleared here rather than in a migration
+		// because this is the only path that can observe the condition.
+		await tx.delete(player);
+
 		const [p] = await tx.insert(player).values({}).returning();
 
-		// Claims the first unclaimed opening the seed found (worldgen.ts's `findStarts`), atomically:
-		// the subquery's `FOR UPDATE SKIP LOCKED` is what lets two realms created at the same moment
-		// each win a *different* row instead of both reading the same "first unclaimed" one and
-		// racing to update it — the loser would either overwrite the winner's claim or, under a
-		// naive read-then-write, land on the very same tile the winner just took. `ORDER BY id` is
-		// what makes "first" mean anything: start_position rows are seeded closest-to-the-map's-
-		// centre first, so realms fill in from the middle outward the same deterministic way every
-		// time.
-		const [claimed] = await tx.execute<{ x: number; y: number }>(sql`
-			UPDATE start_position
-			SET claimed_by_player_id = ${p.id}
-			WHERE id = (
-				SELECT id FROM start_position
-				WHERE claimed_by_player_id IS NULL
-				ORDER BY id
-				FOR UPDATE SKIP LOCKED
-				LIMIT 1
-			)
-			RETURNING x, y
-		`);
-		// Every unsatisfiable precondition in this function throws rather than degrading — a world
-		// with nowhere left to put a realm is exactly that, not a case to paper over with a guessed
-		// coordinate. Counted fresh rather than cached, since it only ever runs on the one read that
-		// is about to fail.
-		if (!claimed) {
-			const [{ total }] = await tx
-				.select({ total: sql<number>`count(*)::int` })
-				.from(startPosition);
-			throw new Error(`the world is full — all ${total} start position(s) are claimed`);
-		}
-		const start = startBlockFrom(claimed.x, claimed.y);
+		// Where the map says a realm can open — computed, not stored. `start()` is a pure function
+		// of the seed (worldgen.ts), so the answer is the same on every call and every restart,
+		// which is what let the `start_position` table go: a row that only ever holds the output of
+		// a deterministic function is a cache, and this one was a cache with a claiming protocol
+		// bolted to it.
+		const start = worldStart();
 
 		const [s] = await tx
 			.insert(settlement)
@@ -2254,28 +2211,22 @@ export async function readWorldLive(tx: Tx, playerId: number): Promise<WorldLive
 	// realms — see the type's own comment); ponytail: a full read, not a viewport-scoped one — cull
 	// to the client's visible tiles the day the building count actually makes this read heavy.
 	const buildings = await tx.select().from(building);
-	// PUBLIC, same reasoning: every realm's anchor and whose it is.
+	// One settlement, because one realm — this stays a list because the wire type and the client's
+	// far-zoom renderer are both written against many, and collapsing them to a single object would
+	// be a change to both for no gain.
 	//
-	// The join is what makes a name belong to the ground: `start_position.id` outlives the realm
-	// standing on it, so an opening that is abandoned and handed to the next visitor comes back as
-	// the same place. The settlement's own id would not — a new realm is a new row.
+	// The name is derived from the tile the settlement stands on, which is stable for the life of
+	// the realm because a settlement never moves. It used to key off `start_position.id` so that an
+	// opening handed from one realm to the next came back as the same place; with one realm there is
+	// no handing on, and the tile is the more direct fact anyway.
 	const settlementRows = await tx
-		.select({
-			x: settlement.x,
-			y: settlement.y,
-			playerId: settlement.playerId,
-			startId: startPosition.id
-		})
-		.from(settlement)
-		.leftJoin(startPosition, eq(startPosition.claimedByPlayerId, settlement.playerId));
-	// The fallback is unreachable through app code — a settlement exists because a start was claimed
-	// — but it stays derived from the tile rather than a constant, so even a realm whose start row
-	// went missing keeps a stable name of its own instead of every such realm sharing one.
-	const settlements = settlementRows.map(({ x, y, playerId, startId }) => ({
+		.select({ x: settlement.x, y: settlement.y, playerId: settlement.playerId })
+		.from(settlement);
+	const settlements = settlementRows.map(({ x, y, playerId }) => ({
 		x,
 		y,
 		playerId,
-		name: settlementName(startId ?? y * GRID_SIZE + x)
+		name: settlementName(y * GRID_SIZE + x)
 	}));
 	const characters = await tx.select().from(character).where(eq(character.playerId, playerId));
 	const operations = await tx

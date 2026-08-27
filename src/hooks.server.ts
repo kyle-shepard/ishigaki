@@ -7,21 +7,17 @@ export const PLAYER_COOKIE = 'pid';
 const ONE_YEAR = 60 * 60 * 24 * 365;
 
 /**
- * Identity is a cookie holding a player id — no accounts, no login. Losing the cookie loses
- * the realm, which is why the current worlds are disposable until accounts land (VISION #10).
+ * **Single-player: there is one realm, and this cookie only remembers whether you have seen it.**
+ * `ensurePlayer` ignores the id it is handed and returns the one realm in the database (creating
+ * it on first run), so the cookie no longer decides *which* world you get — it decides whether a
+ * fresh world is announced as a reset or as a first visit.
  *
- * Deliberately scoped to `/api/`: the page itself needs no player to render, and a request
- * that never reaches the API is a crawler, a favicon, or a preflight. Bootstrapping there
- * instead of on every request keeps three rows from being written for each bot that looks at
- * the site — the client fetches `/api/world` on mount, so a real visitor still gets a world
- * on their first page load.
+ * That is the whole of what identity means here, and it is why the ponytail note this comment
+ * used to carry — every cookie-less request to `/api/*` minting another three-row world, unbounded
+ * under a bot — is simply gone rather than deferred: there is nothing left to mint.
  *
- * ponytail: every cookie-less request to `/api/*` still mints a world — measured, three
- * parallel requests make three players. Harmless at this scale (three rows each, and the
- * worlds are disposable) but it is unbounded under a bot that ignores cookies. The fix is
- * whatever the accounts epic (VISION #10) does for identity, not a rate limiter bolted on
- * here; until then, garbage-collecting realms with no buildings beyond the starting hamlet
- * would do it.
+ * Still scoped to `/api/`: the page itself needs no player to render, and a request that never
+ * reaches the API is a crawler, a favicon, or a preflight.
  */
 export const handle: Handle = async ({ event, resolve }) => {
 	if (!event.url.pathname.startsWith('/api/')) return resolve(event);

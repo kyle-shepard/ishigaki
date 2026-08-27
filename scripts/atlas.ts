@@ -11,7 +11,7 @@ import { deflateSync } from 'node:zlib';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import {
 	COARSE,
-	starts,
+	start,
 	terrainCharDirect,
 	terrainWindow
 } from '../src/lib/features/world/worldgen.ts';
@@ -78,7 +78,8 @@ const put = (rgb: Uint8Array, w: number, x: number, y: number, c: [number, numbe
 };
 
 mkdirSync('.atlas', { recursive: true });
-const found = starts();
+// One realm, one opening — kept as a list so the marking loops below read unchanged.
+const found = [start()];
 
 // ---- The whole continent -----------------------------------------------------------------------
 // Downsampled by scanning each block rather than point-sampling it, because a river is one tile
@@ -107,7 +108,7 @@ for (let py = 0; py < size; py++) {
 		put(world, size, px, py, COLOR[best]);
 	}
 }
-// Every claimed opening, as a small dark ring — 100 of them is the thing worth seeing at this zoom.
+// The realm's opening, as a small dark ring.
 for (const s of found) {
 	const cx = Math.round(s.hamletX / STRIDE);
 	const cy = Math.round(s.hamletY / STRIDE);

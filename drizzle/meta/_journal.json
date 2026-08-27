@@ -246,6 +246,13 @@
       "when": 1785454540774,
       "tag": "0034_huge_tattoo",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1787803435701,
+      "tag": "0035_fearless_exodus",
+      "breakpoints": true
     }
   ]
 }

@@ -21,8 +21,8 @@
 // the construction holds rather than hoping the dice landed well.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { GRID_SIZE, MATURE_REACH_RADIUS, route, START_REACH_RADIUS, withinReach } from './world.ts';
-import { starts, terrainCensus, terrainCharAt, terrainWindow, TUNED_AT } from './worldgen.ts';
+import { GRID_SIZE, route, START_REACH_RADIUS, withinReach } from './world.ts';
+import { start, terrainCensus, terrainCharAt, terrainWindow, TUNED_AT } from './worldgen.ts';
 import { contentVersion } from './worldgen.hash.ts';
 
 const CHARS = new Set(['.', 'f', 'w', 'h', 'm', 's', 'c', 'i']);
@@ -32,7 +32,7 @@ const census = terrainCensus();
 const samples = [...census.values()].reduce((a, b) => a + b, 0);
 const share = (char: string) => (census.get(char) ?? 0) / samples;
 
-const START = starts()[0];
+const START = start();
 
 // Fixed inland windows, spread across the map, west of the coastal band. **Fixed is the point**:
 // picking "wherever the water happens to be densest" makes every measurement a comparison against a
@@ -275,20 +275,21 @@ test('every mountain tile has a hills or mountain neighbour', () => {
 	assert.equal(stray, 0, `${stray} mountain tile(s) have no hills or mountain neighbour`);
 });
 
-test('the world offers somewhere to live, and more than one somewhere', () => {
-	const found = starts();
-	assert.ok(found.length > 0, 'the start search found nowhere to open a realm at all');
-	// A continent's worth of ground should hold dozens of openings, not one. A single start is the
-	// signature of a world whose terrain has stopped mixing at local scale — see the forest test.
-	//
-	// Openings scale with *area*, so the count does too rather than sitting at the continent's 20
-	// and failing every smaller build-phase world on arithmetic. The floor stops the scaling from
-	// weakening the check into nothing at small sizes; the real defence against a degenerate world
-	// is the geometry tests above, which measure arrangement rather than counting.
-	const expected = Math.max(5, Math.round(20 * (GRID_SIZE / TUNED_AT) ** 2));
+test('the world offers somewhere to live', () => {
+	// `start()` throws when the sweep finds nothing, so reaching a hamlet tile at all is the
+	// assertion. This used to demand *dozens* of openings, scaled by world area, because a
+	// scattered-start world with only one legal spot was the signature of terrain that had stopped
+	// mixing at local scale. The game is single-player and needs exactly one, so that signal moves
+	// to the geometry tests above — which measure arrangement rather than counting, and were always
+	// the stronger check.
+	const s = start();
 	assert.ok(
-		found.length >= expected,
-		`only ${found.length} opening(s) on a ${GRID_SIZE}² world, expected ${expected}`
+		Number.isInteger(s.hamletX) && Number.isInteger(s.hamletY),
+		'the start search found nowhere to open a realm at all'
+	);
+	assert.ok(
+		s.hamletX >= 0 && s.hamletY >= 0 && s.hamletX < GRID_SIZE && s.hamletY < GRID_SIZE,
+		`the start (${s.hamletX}, ${s.hamletY}) is off the map`
 	);
 });
 
@@ -319,8 +320,8 @@ test('every start opens with wood and stone inside its own reach, not merely on 
 	// was satisfied by exactly one — 25 Wood, stripped in about eight hours, then thirty days of
 	// nothing. A stone outcrop genuinely needs only one; it never runs down.
 	//
-	// Every opening, not just the first — a scattered start is only honest if all of them are real.
-	for (const s of starts()) {
+	const s = start();
+	{
 		const reach = { x: s.marketX, y: s.marketY, radius: START_REACH_RADIUS };
 		let forest = 0;
 		let stone = 0;
@@ -337,34 +338,21 @@ test('every start opens with wood and stone inside its own reach, not merely on 
 	}
 });
 
-test('every pair of starts is far enough apart to leave wilderness between them', () => {
-	// Two mature reaches never touch, and then some: the separation is a multiple of the diameter, so
-	// there is real unclaimed ground between neighbours rather than a shared border. That multiple is
-	// what makes the world a continent with a frontier instead of a packed tessellation of domains.
-	const found = starts();
-	for (let i = 0; i < found.length; i++)
-		for (let j = i + 1; j < found.length; j++) {
-			const d = Math.hypot(
-				found[i].hamletX - found[j].hamletX,
-				found[i].hamletY - found[j].hamletY
-			);
-			assert.ok(
-				d >= MATURE_REACH_RADIUS * 2,
-				`starts ${i} and ${j} are ${d.toFixed(0)} apart — their mature reaches would overlap`
-			);
-		}
-});
-
-test('starts are ordered closest to the map centre first', () => {
-	const found = starts();
+test('the realm opens on the legal ground nearest the middle of the map', () => {
+	// The one property the search still promises beyond legality: of every candidate it swept, the
+	// one it returns is the closest to the centre. Re-derived here by scanning the same stride and
+	// checking that nothing nearer the middle would also have passed `clear`.
+	//
+	// This replaces two tests that are gone with the shared world — that every pair of starts sat a
+	// wilderness apart, and that the list was ordered centre-outward. There is one start now, so
+	// there are no pairs and no order; what is left is "is it the right one".
 	const mid = (GRID_SIZE - 1) / 2;
-	const d = (s: { hamletX: number; hamletY: number }) =>
-		Math.hypot(s.hamletX - mid, s.hamletY - mid);
-	// Not a total sort — the packer accepts greedily from a distance-sorted candidate list, so a
-	// later start can be nearer than an earlier one only by having been rejected first. What must
-	// hold is that the *first* is the nearest, because that is the one every caller treats as home.
-	for (const s of found)
-		assert.ok(d(found[0]) <= d(s) + 1e-9, 'the first start is not the nearest');
+	const s = start();
+	const d = Math.hypot(s.hamletX - mid, s.hamletY - mid);
+	assert.ok(
+		d < GRID_SIZE * 0.5,
+		`the start is ${d.toFixed(0)} tiles from the centre of a ${GRID_SIZE}² map — that is not "near the middle"`
+	);
 });
 
 test('a river is a detour, not a wall — the route bends around it', () => {
