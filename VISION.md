@@ -83,9 +83,15 @@ These were argued out and are settled. Change them only with a deliberate revers
    operations, characters, reach, and quality stay private to the realm that holds them.
    Reaches may legitimately overlap between neighbouring realms; where they do, occupancy
    settles it first-come-first-served, with no territory contest — that is "expansion &
-   borders" below, deliberately still parked. Every realm now opens at its own scattered start
-   (`findStarts` in `worldgen.ts`) rather than a single shared coordinate, spaced so two realms
-   grown to the reach ladder's top rung never overlap by construction.
+   borders" below, deliberately still parked.
+
+   **Superseded 2026-08-24 — and this entry is kept because the reasoning still holds, not
+   because the code does.** The game went single-player and local. Scattered starts, the
+   opening-claim protocol and the start packer are deleted; there is one realm and it opens at
+   `start()`, the legal ground nearest the middle of the map. What survives untouched is the part
+   worth keeping: occupancy is a property of the _ground_, not of a player, so a tile that is
+   built on is built on. That is the invariant a future multiplayer layer would need, and it is
+   cheaper to keep true with one player than to reintroduce later.
 
    **History — the interim override this reverses.** For the testing stage, occupancy was
    scoped **per player**: each visitor got an isolated sandbox on the shared map, their own
@@ -268,11 +274,14 @@ API, SvelteKit render-and-order, and the travel primitive.
    world generation, merged.
 9. **The map at world scale** ([#22](https://github.com/kyle-shepard/ishigaki/issues/22),
    [#21](https://github.com/kyle-shepard/ishigaki/issues/21),
-   [#24](https://github.com/kyle-shepard/ishigaki/issues/24)) — scattered starts on shared ground,
-   a continent generated as a pure function and stored nowhere, the parchment wide zoom, and a name
-   on every place. This is where the egress emergency was solved for good; see CLAUDE.md. The world
-   is scaled down to 1728² while the focus is the single city — a working size, not a smaller
-   ambition; the generator is scale-invariant and 6912² is one constant away.
+   [#24](https://github.com/kyle-shepard/ishigaki/issues/24)) — a continent generated as a pure
+   function and stored nowhere, the parchment wide zoom, and a name on every place. This is where
+   the egress emergency was solved for good; see CLAUDE.md.
+
+   **Half of it was unwound on 2026-08-24**, and honestly: the scattered starts on shared ground
+   were multiplayer, built while the stated rule was no multiplayer until the village works. The
+   world is 512² now — one city and the country it can see. The generator is scale-invariant, so
+   the continent is one constant away and none of the machinery that makes it cheap was lost.
 
 The economy spine stands up: extract → eat → grow → house → more hands → **make something out of
 something**. What it still does not have is anything **needed but food**, anything that **wears
@@ -326,15 +335,16 @@ multiplayer-shaped, scale-shaped, or both.
 - **The era system** — LoL gates content globally by week, medieval through automata. A genuine
   fork in the content model, and an open product question rather than an epic.
 - **Expansion & borders** — how a settlement claims more than the tile it started on.
-- ~~**Shared-world reversal**~~ — **done** (locked decision #4,
-  [#22](https://github.com/kyle-shepard/ishigaki/issues/22)). Starts are scattered across shared
-  ground, and buildings and settlements are public facts about the map.
+- ~~**Shared-world reversal**~~ — **built, then deleted** (locked decision #4,
+  [#22](https://github.com/kyle-shepard/ishigaki/issues/22), unwound 2026-08-24). Scattered starts
+  and the claim protocol are gone; the game is single-player and runs locally. What is kept is the
+  invariant underneath: buildings and settlements are facts about the ground, not private to a
+  player. Re-entering this is a deliberate decision, not a dormant switch.
 - ~~**The scale ladder**~~ — **the rendering half is done, the content half is what's parked.**
-  The world is generated as a pure function at whatever size the build phase asks for (1728² now,
-  6912² the target), the zoom runs from a single tile
-  to the whole continent, and pulling back fades the ground to parchment so that what survives is
-  the marks on it. What does _not_ exist is anything to mark: the far view draws one pin and one
-  name per realm and stops there.
+  The world is generated as a pure function at whatever size is asked for (512² now, 6912² if it
+  ever needs to be a continent again), the zoom runs from a single tile to the whole map, and
+  pulling back fades the ground to parchment so that what survives is the marks on it. What does
+  _not_ exist is anything to mark: the far view draws one pin and one name and stops there.
 
   The rest — county borders, seats, heraldry, labels per zoom band — is the **political overlay**,
   and it stays parked for the reason #10's Q step first gave and #21 closed on: with one player and

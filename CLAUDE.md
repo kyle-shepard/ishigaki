@@ -2,10 +2,16 @@
 
 ## What this is
 
-A persistent, multiplayer, browser-based web game. Players each start with a tiny
+A persistent, **single-player**, browser-based web game that runs on your own machine. You start
+with a tiny
 hamlet and grow it — slowly, over real-world time — up a ladder of settlement and
 political scale. The game runs continuously; there is no "match." Progress accrues
-whether or not you're logged in, and the world is shared and player-shaped.
+whether or not the tab is open, and the world is yours and player-shaped.
+
+**Single-player and local, decided 2026-08-24.** Multiplayer was built and then deliberately
+unwound — see "Decisions already made". The shared-world machinery (scattered starts, an
+opening-claim protocol, a hosted deploy) is deleted rather than dormant, because the game is not
+fun yet and nothing about being fun needs a second player.
 
 **Design north star:** [Lands of Lords](https://www.landsoflords.com/). The initial
 goal is to reproduce its feel — a map/tile-driven feudal MMO with a slow real-time
@@ -107,11 +113,11 @@ eagerly at import (server _and_ browser), and building the overview bitmap sampl
 so a world much larger than this one needs the terrain artifact chunked, which is where
 [#21](https://github.com/kyle-shepard/ishigaki/issues/21)'s architecture C would come back.
 
-**And that CPU is why the world is 1728² for now, not 6912².** Measured, 6912 → 1728: generator
-import 1,276 ms → 153 ms, `findStarts` 26.4 s → 1.8 s, openings 79 → 9. World area buys nothing
-while the focus is the single-city loop, and it is paid on every restart and every seed. The
-generator is scale-invariant now — the continental wavelengths are fractions of `GRID_SIZE` rather
-than absolute tiles — so growing back to 6912 is one constant, not a retuning pass.
+**And that CPU is why the world is 512², not 6912².** Measured across the two shrinks, 6912 → 1728
+→ 512: generator import 1,276 → 153 → 36 ms, the start search 26.4 s → 1.8 s → 129 ms. World area
+buys nothing while the focus is one city, and it is paid on every restart and every seed. The
+generator is scale-invariant — every continental wavelength is a fraction of `GRID_SIZE` rather
+than an absolute tile count — so any of those sizes is one constant, not a retuning pass.
 
 ## Decisions already made
 
@@ -125,13 +131,25 @@ Don't reopen these casually — each is load-bearing and most have code shaped a
   platform-specific — the DB layer is plain postgres-js over `DATABASE_URL` and the adapter was
   one import — which is why unhosting it cost a config change rather than a port.
 - **World model** — a dense tile grid, ~20 m a tile, generated as a pure function of the seed and
-  stored nowhere. Settlements sit on seeded `start_position` rows with wilderness between them.
-  Size is deliberately _not_ load-bearing: the generator is scale-invariant, `GRID_SIZE` is 1728²
-  for the build phase and 6912² is the continent it grows back into.
+  stored nowhere. `GRID_SIZE` is 512² — one city and the country it can see. Size is deliberately
+  _not_ load-bearing: the generator is scale-invariant, and 6912² is the continent it could grow
+  back into if this ever becomes a world of many realms.
+- **Single-player, one realm** (2026-08-24). `ensurePlayer` returns the one realm in the database
+  rather than minting a world per cookie. `start_position`, its atomic claim, and the start
+  packer are deleted: the opening is `start()`, a pure function of the seed, computed the same way
+  on every call. The cookie survives doing one small job — deciding whether a fresh world is
+  announced as a reset or as a first visit. `player_id` stays on every table, because it is the
+  ownership spine, not a multiplayer feature; there is simply one row.
+- **The city is dense, not large** (2026-08-24). Mature reach is radius 64 and the ladder tops out
+  at 5,000 people, replacing radius 138 and 1,000. A hundred buildings inside radius 138 covered
+  0.2% of the ground and read as a hamlet in an exclusion zone. Tile size stays 20 m — see
+  [#25](https://github.com/kyle-shepard/ishigaki/issues/25) and `MATURE_REACH_RADIUS`'s own note.
 - **Time model** — no ticks. Everything is **integrated on read** from a stored timestamp, which is
   why a week away equals a hundred visits and why the economy can run slowly without a scheduler.
 - **Persistence & concurrency** — Postgres, with the settlement row locked for the duration of a
-  world resolve and `FOR UPDATE SKIP LOCKED` where two visitors can race for the same ground.
+  world resolve. That lock stays and is not vestigial: one player still has several tabs and a
+  heartbeat, and two resolves of the same settlement must not interleave. The `FOR UPDATE SKIP
+LOCKED` that let two _visitors_ race for the same opening is gone with the opening table.
 - **Testing** — `node --test`, no framework. Pure functions carry the arithmetic so the slow
   mechanics can be pinned without playing them.
 
@@ -141,20 +159,23 @@ Deliberately unresolved. Don't assume an answer — raise them for the human.
 
 - **Settlement & title ladder** — reach radius steps at population milestones today; the stages
   from hamlet to realm and their thresholds are not settled.
-- **Multiplayer/political layer** — vassalage, alliances, war, player governance. Parked, not
-  designed. See "Where the focus is" below.
+- **Whether multiplayer ever comes back** — vassalage, alliances, war, player governance. The
+  code for sharing a world is deleted, not parked, and rebuilding it is a deliberate choice
+  someone makes later rather than a thing quietly kept warm. See "Where the focus is" below.
 - **Tile size and the population ceiling** —
-  [#25](https://github.com/kyle-shepard/ishigaki/issues/25). A continent-sized world with a
-  1,000-person cap gives sparse cities; a smaller tile would buy the city look and multiply the
-  tile count again. Both are game-feel calls.
+  [#25](https://github.com/kyle-shepard/ishigaki/issues/25), partly answered on 2026-08-24 and
+  still open. The reach shrank and the ceiling rose, which is the density fix that does not
+  multiply the tile count; whether 5,000 people is the right ceiling, and whether a sub-20 m tile
+  is worth its cost, are still game-feel calls nobody has played against.
 
 ## Where the focus is
 
-**The single-city loop, until it is fun.** The map is finished for that purpose — it renders a
-continent, costs nearly nothing to serve, fades to parchment when you pull back, and names every
-place on it. Multiplayer-shaped work is parked _again_, on purpose: politics, borders, heraldry,
-accounts and session lifetime were all closed unbuilt because there is nothing to be political
-about yet.
+**The single-city loop, until it is fun.** The map is finished for that purpose — it costs nearly
+nothing to serve, fades to parchment when you pull back, and names the place on it. Everything
+multiplayer-shaped is now _deleted_ rather than parked: politics, borders, heraldry, accounts and
+session lifetime were closed unbuilt, and on 2026-08-24 the shared-world code that had already
+shipped was unwound too, along with the hosting. There is nothing to be political about yet, and
+keeping the machinery warm was costing reading time on every file it touched.
 
 The open question is not "how does the world scale" — it is **"is there a decision worth making
 on any given turn."** Today there is one need (food) and therefore one right answer. That is the
