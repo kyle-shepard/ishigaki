@@ -213,7 +213,7 @@ blocker.
   (top research item; gates world-sim schema).
 - **Character autonomy / random schedules** — the "characters live their own lives" depth layer.
   The nearest thing to a Rimworld fork, and the most attractive one once the economy stands up.
-- **Aging & generations** ([#19](https://github.com/kyle-shepard/ishigaki/issues/19)) — whether villagers grow old and die. It is what makes Banished hard
+- **Aging & generations** — whether villagers grow old and die. It is what makes Banished hard
   and what makes a lot of players quit it; a product call, not a design gap.
 - **Settlement & title ladder** — superseded by LoL's organisations model; see "Parked" below.
 - **Political / multiplayer layer** — vassalage, war, player governance.
@@ -301,12 +301,11 @@ right answer" is Needs beyond food.
 1. **Needs beyond food** ([#16](https://github.com/kyle-shepard/ishigaki/issues/16)) — heating and
    clothing alongside food. One need is a dial; two are a decision, because the same finite pool of
    villagers has to serve both. `resource.is_food` generalises to a needs table.
-2. **Tools & the quality loop** ([#15](https://github.com/kyle-shepard/ishigaki/issues/15)) — tools
-   as produced goods, and effective skill computed live from base skill, tool quality, the building
-   worked in, and the land. This is LoL's actual mechanic (_"skills … calculated in real time
-   depending on the context of the unit: its level of fatigue, the quality of its equipment, the
-   building or the land where it is located"_) and it is what closes the loop: better tools make
-   better tools. Quality stops being a scoreboard.
+2. **Tools & the quality loop** — tools as produced goods, and effective skill computed live from
+   base skill, tool quality, the building worked in, and the land. This is LoL's actual mechanic
+   (_"skills … calculated in real time depending on the context of the unit: its level of fatigue,
+   the quality of its equipment, the building or the land where it is located"_) and it is what
+   closes the loop: better tools make better tools. Quality stops being a scoreboard.
 3. **Seasons** ([#17](https://github.com/kyle-shepard/ishigaki/issues/17)) — a year that swings
    yields and consumption, so the same numbers become a stockpile-or-die rhythm rather than a flat
    drain.

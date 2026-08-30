@@ -27,7 +27,7 @@
 // Tile size stays 20 m deliberately. LoL's is 8.5 m and its cities look denser for it, but its cap
 // is on *buildings*, not the tile — a finer tile here would spread the same buildings over more
 // ground and read worse. Density comes from the reach shrinking and the population ceiling rising,
-// which is what this pass does, not from a smaller tile. See issue #25.
+// which is what this pass does, not from a smaller tile.
 export const GRID_SIZE = 512;
 
 // START used to live here. It is derived from the terrain now — see `findStarts` in worldgen.ts —

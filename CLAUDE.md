@@ -143,7 +143,7 @@ Don't reopen these casually — each is load-bearing and most have code shaped a
 - **The city is dense, not large** (2026-08-24). Mature reach is radius 64 and the ladder tops out
   at 5,000 people, replacing radius 138 and 1,000. A hundred buildings inside radius 138 covered
   0.2% of the ground and read as a hamlet in an exclusion zone. Tile size stays 20 m — see
-  [#25](https://github.com/kyle-shepard/ishigaki/issues/25) and `MATURE_REACH_RADIUS`'s own note.
+  `MATURE_REACH_RADIUS`'s own note.
 - **Time model** — no ticks. Everything is **integrated on read** from a stored timestamp, which is
   why a week away equals a hundred visits and why the economy can run slowly without a scheduler.
 - **Persistence & concurrency** — Postgres, with the settlement row locked for the duration of a
@@ -162,11 +162,10 @@ Deliberately unresolved. Don't assume an answer — raise them for the human.
 - **Whether multiplayer ever comes back** — vassalage, alliances, war, player governance. The
   code for sharing a world is deleted, not parked, and rebuilding it is a deliberate choice
   someone makes later rather than a thing quietly kept warm. See "Where the focus is" below.
-- **Tile size and the population ceiling** —
-  [#25](https://github.com/kyle-shepard/ishigaki/issues/25), partly answered on 2026-08-24 and
-  still open. The reach shrank and the ceiling rose, which is the density fix that does not
-  multiply the tile count; whether 5,000 people is the right ceiling, and whether a sub-20 m tile
-  is worth its cost, are still game-feel calls nobody has played against.
+- **Tile size and the population ceiling** — partly answered on 2026-08-24 and still open. The
+  reach shrank and the ceiling rose, which is the density fix that does not multiply the tile
+  count; whether 5,000 people is the right ceiling, and whether a sub-20 m tile is worth its cost,
+  are still game-feel calls nobody has played against.
 
 ## Where the focus is
 
