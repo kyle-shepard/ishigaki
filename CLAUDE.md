@@ -57,7 +57,7 @@ in tracked code or history; rotate any dev credential before going public.
 
 ## How we work here
 
-This project follows the QRSPI flow (see `C:\dev\victorylive\qrspi-flow.md`):
+This project follows the QRSPI flow:
 **Q**uestion → **R**esearch → **S**pec/design → **P**lan → **I**mplement, each with a
 human checkpoint. Claude does the volume; the human owns the decisions. Artifacts
 (tickets, designs, plans) live on the GitHub issue for this repo, not as doc sprawl.
