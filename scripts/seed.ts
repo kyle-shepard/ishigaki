@@ -202,24 +202,23 @@ await db
 // head). Content, not code (VISION #10): retuning a threshold or its radius is an UPDATE against a
 // live world, same shape as building_cost below.
 //
-// Extended to a real domain's scale for the 1448×1448 map (see GRID_SIZE's own comment in world.ts
-// for the LoL measurement this is sized against): the old ladder topped out at radius 95 (city
-// scale, ~28,000 tiles). This one keeps every rung below unchanged and adds one more, ending at
-// radius 138 — ~276 tiles / ~5.5 km across, ~59,820 tiles of sphere of influence, a measured LoL
-// domain rather than an eyeballed city. MATURE_REACH_RADIUS (world.ts) must equal the top rung; the
-// check below enforces it.
+// Sized for the 512×512 map, and deliberately dense rather than wide (the 2026-08-24 shrink —
+// see GRID_SIZE and MATURE_REACH_RADIUS in world.ts). The ladder tops out at radius 64: ~128
+// tiles / ~2.6 km across, ~12,850 tiles of sphere of influence. That replaced a radius-138 top
+// rung on a 1448² map, which covered a measured Lands of Lords domain and read, with a hundred
+// buildings in it, as a hamlet in an exclusion zone. MATURE_REACH_RADIUS (world.ts) must equal
+// the top rung; the check below enforces it.
 //
-// Population arithmetic for the new top rung, honestly: 1,000 is capped by summed
-// housing_capacity (House 4, Longhouse 10) — reaching it needs ~100 Longhouses' worth of housing
-// (or a mix), which is a lot of buildings but is what "a domain, not a hamlet" costs in a game
-// where population is built, not spawned. growthPerHour is flat at 2/hour regardless of
-// settlement size, so climbing from the starting 3 to 1,000 takes (1,000 − 3) / 2 ≈ 499 hours ≈
-// 20.8 real-world days of continuous, never-blocked growth (enough spare housing and food the
-// whole way) — longer in practice, since housing has to be built ahead of the growth it enables.
-// That is roughly 1.7× the previous top rung's climb (600 population, ~12.4 days), consistent with
-// the ladder's own established population ratio (~1.7× per rung). The real domain this models
-// holds 55,912 people; ours holds hundreds. The area now matches Lands of Lords, the density does
-// not — that gap is VISION's deferred commoner-aggregate tier, not something this pass fixes.
+// Population arithmetic for the top rung, honestly: 5,000 is capped by summed housing_capacity
+// (House 4, Longhouse 10), so reaching it needs ~1,250 Houses' worth of housing — a lot of
+// buildings, but that is what "a city, not a hamlet" costs in a game where population is built
+// rather than spawned. growthPerHour is flat at 2/hour regardless of settlement size, so
+// climbing from the starting 3 to 5,000 takes (5,000 − 3) / 2 ≈ 2,499 hours ≈ 104 real-world
+// days of continuous, never-blocked growth (enough spare housing and food the whole way) —
+// longer in practice, since housing has to be built ahead of the growth it enables.
+//
+// Which is why `npm run village` exists: nobody was ever going to see the upper half of this
+// table by playing, so the rungs above ~200 went unobserved until a script could write one.
 const MILESTONES = [
 	{ population: 3, radius: 6 },
 	{ population: 8, radius: 8 },

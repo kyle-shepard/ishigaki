@@ -674,6 +674,22 @@ export type Stats = {
 };
 
 /**
+ * A tiny seeded generator, for the two callers that want `rollStats`/`pickName` to be repeatable:
+ * `npm test`, which pins the roll, and `scripts/village.ts`, which wants the same `--pop` to name
+ * the same people twice. Production passes `Math.random` instead and wants no seed at all.
+ *
+ * A plain LCG. It is not good randomness and does not need to be — the only property asked of it
+ * is that the same seed gives the same sequence in Node and in the browser, which integer
+ * arithmetic in [0, 2^31) gives for free.
+ */
+export function seeded(seed: number): () => number {
+	return () => {
+		seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+		return seed / 0x7fffffff;
+	};
+}
+
+/**
  * Rolls a specialist's four base stats. Takes its randomness as an argument — pure given the
  * `rng`, so a seeded generator makes the roll a repeatable unit test rather than a coin flip
  * `npm test` can't pin. Each stat is a uniform integer in [STAT_MIN, STAT_MAX].

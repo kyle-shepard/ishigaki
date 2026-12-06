@@ -25,6 +25,7 @@ import {
 	STAT_MAX,
 	STAT_MIN,
 	route,
+	seeded,
 	settlementName,
 	tileAt,
 	TIER_MIDDLE_MIN,
@@ -298,12 +299,8 @@ test('food drain is resolution-independent at a steady population', () => {
 	);
 });
 
-// Specialist generation. The roll uses randomness in production, so it is pinned here with a
-// seeded generator — a repeatable sequence, not a coin flip npm test can't check.
-const seeded = (seed: number) => () => {
-	seed = (seed * 1103515245 + 12345) & 0x7fffffff;
-	return seed / 0x7fffffff;
-};
+// Specialist generation. The roll uses randomness in production, so it is pinned here with
+// `seeded` — a repeatable sequence, not a coin flip npm test can't check.
 
 test('rolled stats stay in range and are repeatable from a seed', () => {
 	const s = rollStats(seeded(42));
