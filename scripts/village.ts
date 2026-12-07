@@ -55,7 +55,8 @@ const WALK_SPEED = 0.5;
 // writes no operations), so this is a fuse, not an economy.
 const FOOD_DAYS = 7;
 
-// Which ground gets paved first. Hills yield nothing, so they are the cheapest place to put a
+// Which ground gets paved first *among tiles the same distance out* — `take` picks the nearest
+// ring before it consults this. Hills yield nothing, so they are the cheapest place to put a
 // building; meadow feeds people and forest is the only finite deposit in the game, so they are
 // spent last. Legal either way — buildings don't block gathering — but there is no reason to
 // concrete the food supply when bare hills are going spare.
@@ -223,6 +224,13 @@ const summary = await db.transaction(async (tx) => {
 		}
 	}
 
+	// Farthest first, so `take`'s `pop()` hands back the tile nearest the marketplace. Scan order
+	// put a village on the rim of its own reach: legal, every tile in range, and nothing a player
+	// would recognise as a village.
+	const ring = (t: { x: number; y: number }) =>
+		Math.round(Math.hypot(t.x - centre.x, t.y - centre.y));
+	for (const bucket of buckets.values()) bucket.sort((a, b) => ring(b) - ring(a));
+
 	// Which building types each terrain admits — computed once per char rather than per placement,
 	// since there are at most eight chars and potentially thousands of buildings.
 	const eligibleByChar = new Map(
@@ -237,20 +245,21 @@ const summary = await db.transaction(async (tx) => {
 		quality: number | null;
 	}[] = [];
 	const take = (typeId: number, typeName: string, order: string[]) => {
+		// Nearest ring wins; `order` only breaks ties inside one. Draining a whole terrain bucket
+		// before starting the next made the village follow whichever seam of hills ran past it,
+		// so distance has to be the first key and the paving preference the second.
+		let pick: string | null = null;
 		for (const char of order) {
 			if (!eligibleByChar.get(char)?.has(typeId)) continue;
-			const bucket = buckets.get(char);
-			const tile = bucket?.pop();
-			if (tile) {
-				placements.push({
-					playerId,
-					buildingTypeId: typeId,
-					x: tile.x,
-					y: tile.y,
-					quality: QUALITY
-				});
-				return tile;
-			}
+			const head = buckets.get(char)?.at(-1);
+			if (!head) continue;
+			const best = pick === null ? null : buckets.get(pick)!.at(-1)!;
+			if (best === null || ring(head) < ring(best)) pick = char;
+		}
+		if (pick !== null) {
+			const tile = buckets.get(pick)!.pop()!;
+			placements.push({ playerId, buildingTypeId: typeId, x: tile.x, y: tile.y, quality: QUALITY });
+			return tile;
 		}
 		// Never a partial village: a realm at population N with housing for half of it is a state
 		// the game could not have produced, and it would stay invisible until something starved.
